@@ -7,6 +7,7 @@ import { dedicationLine } from '@/lib/dedication';
 import { site } from '@/lib/site';
 import type { CampaignSummary } from '@/lib/types';
 import { ContinueReading } from './ContinueReading';
+import { InstallCard } from '@/components/Install';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,8 @@ export default async function Home() {
       {campaigns.length > 0 && (
         <Link href="/new" className="btn btn-secondary btn-block" style={{ marginTop: 16 }}>פתיחת חלוקה חדשה</Link>
       )}
+
+      <InstallCard />
 
       {stats && stats.books > 0 && (
         <div className="tally">

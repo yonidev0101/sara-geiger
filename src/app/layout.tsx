@@ -49,6 +49,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&family=Assistant:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
+        {/* The browser offers installing the site once, possibly before the page is interactive: keep it for the install card. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__mzInstall=e;window.dispatchEvent(new Event('mz-install-ready'))});",
+          }}
+        />
       </head>
       <body>
         <Splash />

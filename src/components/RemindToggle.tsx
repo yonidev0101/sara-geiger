@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { api, getDeviceId, track } from './client';
+import { InstallGuide, isInstalled, platform } from './Install';
 
 // One quiet line under "my" chapters: "remind me if I don't finish".
 // It shows only on a phone that can receive notifications (on iPhone: after adding the site to the home screen),
 // and only while something taken here is still unread.
 
-type State = 'hidden' | 'off' | 'on' | 'busy' | 'blocked' | 'failed';
+type State = 'hidden' | 'off' | 'on' | 'busy' | 'blocked' | 'failed' | 'install';
 
 function supported(): boolean {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -26,9 +27,15 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 export function RemindToggle({ slug, open }: { slug: string; /** Something here is taken and not yet read. */ open: boolean }) {
   const [state, setState] = useState<State>('hidden');
   const [key, setKey] = useState<string | null>(null);
+  const [guide, setGuide] = useState(false);
 
   useEffect(() => {
-    if (!open || !supported()) return;
+    if (!open) return;
+    // On iPhone, notifications work only once the site is on the home screen: say so instead of hiding the line.
+    if (!supported()) {
+      if (platform() === 'ios' && !isInstalled()) setState('install');
+      return;
+    }
     let live = true;
     api<{ key: string | null; on: boolean }>(`/api/c/${slug}/remind?device=${getDeviceId()}`)
       .then((r) => {
@@ -67,6 +74,19 @@ export function RemindToggle({ slug, open }: { slug: string; /** Something here 
     setState('busy');
     await api(`/api/c/${slug}/remind`, { device: getDeviceId(), off: true }).catch(() => {});
     setState('off');
+  }
+
+  if (state === 'install') {
+    return (
+      <>
+        <div className="remind-row">
+          <Bell on={false} />
+          <span className="grow">לקבלת תזכורות, הוסיפו את האתר למסך הבית</span>
+          <button className="text-btn" onClick={() => { track({ event: 'install-guide-remind' }); setGuide(true); }}>איך?</button>
+        </div>
+        {guide && <InstallGuide platform="ios" onClose={() => setGuide(false)} />}
+      </>
+    );
   }
 
   return (
