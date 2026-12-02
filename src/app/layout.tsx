@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Splash } from '@/components/Splash';
 import { SwRegister } from '@/components/SwRegister';
 import { Track } from '@/components/Track';
+import { DialogProvider } from '@/components/Dialog';
 import { site } from '@/lib/site';
 import './globals.css';
 
@@ -51,7 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Splash />
-        {children}
+        <DialogProvider>{children}</DialogProvider>
         <SwRegister />
         <Track />
       </body>

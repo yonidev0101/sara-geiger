@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { BookIcon, CheckIcon, ChevronIcon } from '@/components/Icons';
+import { useDialog } from '@/components/Dialog';
 import { Toast, useToast } from '@/components/Sheet';
 import { api, getDeviceId, subscribeLive } from '@/components/client';
 import { dedicationLine } from '@/lib/dedication';
@@ -14,6 +15,7 @@ export function BookView({ slug, group, copy }: { slug: string; group: string; c
   const [state, setState] = useState<CampaignState | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const toast = useToast();
+  const dialog = useDialog();
 
   const refresh = useCallback(async () => {
     const s = await api<CampaignState>(`/api/c/${slug}?device=${getDeviceId()}`).catch(() => null);
@@ -50,7 +52,14 @@ export function BookView({ slug, group, copy }: { slug: string; group: string; c
 
   async function releaseRest() {
     const open = units.filter((u) => u.status === 'taken').map((u) => u.id);
-    if (!open.length || !confirm(`לשחרר ${open.length} פרקים שעוד לא נקראו?`)) return;
+    if (!open.length) return;
+    const ok = await dialog.confirm({
+      icon: 'release',
+      title: `לשחרר ${open.length} פרקים?`,
+      body: 'הפרקים שעוד לא סימנת כנקראו יחזרו להיות פנויים, ומישהו אחר יוכל לקחת אותם. מה שכבר קראת נשאר.',
+      confirmLabel: 'שחרור הפרקים',
+    });
+    if (!ok) return;
     await api(`/api/c/${slug}/actions`, { action: 'release', unitIds: open, device: getDeviceId() }).catch(() => {});
     await refresh();
   }

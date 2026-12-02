@@ -514,3 +514,28 @@ html.splash-off #splash { display: none; }
 .by:hover { color: var(--ink); }
 .by:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .sheet .site-foot { margin-top: 18px; }
+
+/* ---------------------------------------------------------------- the site's own confirm / prompt window */
+.dlg-backdrop { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(28, 38, 56, .38); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: dlg-fade .18s ease; }
+.dlg-backdrop.out { animation: dlg-fade-out .14s ease forwards; }
+.dlg { position: relative; width: 100%; max-width: 380px; background: var(--paper); border-radius: 26px; padding: 30px 22px 14px; text-align: center; box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 24px 60px rgba(28, 38, 56, .28); animation: dlg-in .26s cubic-bezier(.2, .9, .25, 1.15); overflow: hidden; }
+.dlg::before { content: ''; position: absolute; inset: 0 0 auto; height: 120px; background: radial-gradient(120% 100% at 50% 0%, var(--sand-soft), transparent 70%); pointer-events: none; }
+.dlg.danger::before { background: radial-gradient(120% 100% at 50% 0%, #F7E7E3, transparent 70%); }
+.dlg-backdrop.out .dlg { animation: dlg-out .14s ease forwards; }
+.dlg form { position: relative; }
+.dlg-icon { position: relative; width: 68px; height: 68px; margin: 0 auto 14px; border-radius: 34px; display: flex; align-items: center; justify-content: center; color: var(--gold-text); background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 0 0 7px var(--sand-soft), 0 6px 18px rgba(176, 138, 69, .25); }
+.dlg.danger .dlg-icon { color: var(--danger); box-shadow: 0 0 0 1px rgba(142, 43, 33, .18), 0 0 0 7px #F7E7E3, 0 6px 18px rgba(142, 43, 33, .18); }
+.dlg-badge { position: absolute; top: -6px; inset-inline-end: -8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--ink); color: var(--parchment); font-family: var(--serif); font-size: 15px; line-height: 26px; box-shadow: 0 0 0 3px var(--paper); }
+.dlg-title { font-family: var(--serif); font-size: 23px; font-weight: 500; line-height: 1.3; margin: 0; }
+.dlg-body { font-size: 15px; line-height: 1.6; color: var(--ink-soft); margin-top: 8px; }
+.dlg-points { list-style: none; padding: 12px 14px; margin: 14px 0 0; background: var(--parchment); border-radius: 14px; text-align: start; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--ink-soft); }
+.dlg-points li { display: flex; gap: 8px; align-items: baseline; }
+.dlg-points li::before { content: ''; width: 6px; height: 6px; border-radius: 3px; background: var(--gold); flex-shrink: 0; transform: translateY(-2px); }
+.dlg.danger .dlg-points li::before { background: var(--danger); }
+.dlg-actions { display: flex; flex-direction: column; gap: 4px; margin-top: 22px; }
+.btn-solid-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+@keyframes dlg-fade { from { opacity: 0; } }
+@keyframes dlg-fade-out { to { opacity: 0; } }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(14px) scale(.94); } }
+@keyframes dlg-out { to { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .dlg, .dlg-backdrop { animation: none !important; } }

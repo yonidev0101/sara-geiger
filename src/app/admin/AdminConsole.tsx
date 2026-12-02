@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TopBar } from '@/components/AppShell';
 import { SiteFooter } from '@/components/SiteFooter';
+import { useDialog } from '@/components/Dialog';
 import { Toast, useToast } from '@/components/Sheet';
 import { api, timeAgo } from '@/components/client';
 import type { Analytics, OwnerCampaign } from '@/lib/analytics';
@@ -313,10 +314,33 @@ function Campaigns({ toast }: { toast: (m: string) => void }) {
   const [list, setList] = useState<OwnerCampaign[] | null>(null);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const dialog = useDialog();
 
   const load = useCallback(() => {
     api<{ campaigns: OwnerCampaign[] }>('/api/owner/campaigns').then((r) => setList(r.campaigns)).catch(() => setList([]));
   }, []);
+
+  async function remove(c: OwnerCampaign) {
+    const ok = await dialog.confirm({
+      tone: 'danger',
+      icon: 'trash',
+      title: 'למחוק את החלוקה?',
+      body: <>״{c.title}״ תיעלם מהאתר ומהרשימות.</>,
+      points: [`${c.participants} משתתפים · ${c.read} מתוך ${c.total} נקראו`, 'הנתונים נשמרים, ואפשר לשחזר מכאן'],
+      confirmLabel: 'מחיקה',
+    });
+    if (ok) await act(c.slug, 'delete', {}, 'החלוקה נמחקה');
+  }
+
+  async function restore(c: OwnerCampaign) {
+    const ok = await dialog.confirm({
+      icon: 'restore',
+      title: 'לשחזר את החלוקה?',
+      body: <>״{c.title}״ תחזור לאתר בדיוק כמו שהייתה, והקישור שלה יעבוד שוב.</>,
+      confirmLabel: 'שחזור',
+    });
+    if (ok) await act(c.slug, 'restore', {}, 'החלוקה שוחזרה');
+  }
   useEffect(load, [load]);
 
   async function act(slug: string, action: string, extra: Record<string, unknown>, done: string) {
@@ -379,7 +403,7 @@ function Campaigns({ toast }: { toast: (m: string) => void }) {
             <div className="owner-actions">
               <Link href={`/c/${c.slug}/manage`} className="btn btn-secondary btn-sm">ניהול</Link>
               {c.deletedAt ? (
-                <button className="btn btn-sm" onClick={() => act(c.slug, 'restore', {}, 'החלוקה שוחזרה')}>שחזור</button>
+                <button className="btn btn-sm" onClick={() => void restore(c)}>שחזור</button>
               ) : (
                 <>
                   <Link href={`/c/${c.slug}`} className="btn btn-ghost btn-sm">צפייה</Link>
@@ -387,7 +411,7 @@ function Campaigns({ toast }: { toast: (m: string) => void }) {
                     {c.isPublic ? 'הסתרה מדף הבית' : 'הצגה בדף הבית'}
                   </button>
                   <button className="btn btn-danger btn-sm"
-                    onClick={() => confirm(`למחוק את ״${c.title}״? היא תיעלם מהאתר, ואפשר לשחזר אותה מכאן.`) && act(c.slug, 'delete', {}, 'החלוקה נמחקה')}>
+                    onClick={() => void remove(c)}>
                     מחיקה
                   </button>
                 </>
@@ -430,12 +454,21 @@ const ACTION_LABELS: Record<string, string> = {
 
 function Security({ toast, onSignedOut }: { toast: (m: string) => void; onSignedOut: () => void }) {
   const [s, setS] = useState<SecurityState | null>(null);
+  const dialog = useDialog();
   useEffect(() => {
     api<SecurityState>('/api/owner/security').then(setS).catch(() => toast('לא הצלחנו לטעון'));
   }, [toast]);
 
   async function everywhere() {
-    if (!confirm('לנתק את כל המכשירים, כולל זה? תצטרך להיכנס שוב עם הסיסמה.')) return;
+    const ok = await dialog.confirm({
+      tone: 'danger',
+      icon: 'logout',
+      title: 'לנתק את כל המכשירים?',
+      body: `${s?.sessions.length ?? 0} מכשירים מחוברים, כולל זה. כדי לחזור צריך להיכנס שוב עם הסיסמה.`,
+      points: ['שימושי אם טלפון אבד או אם החלפת סיסמה'],
+      confirmLabel: 'ניתוק כל המכשירים',
+    });
+    if (!ok) return;
     await api('/api/owner/logout', { everywhere: true }).catch(() => {});
     onSignedOut();
   }

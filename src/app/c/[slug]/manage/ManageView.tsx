@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { CheckIcon, CopyIcon, ShareIcon } from '@/components/Icons';
 import { Ring } from '@/components/Ring';
+import { useDialog } from '@/components/Dialog';
 import { Toast, useToast } from '@/components/Sheet';
 import { api, ApiError, remember, shareLink, subscribeLive, track } from '@/components/client';
 import { dedicationLine } from '@/lib/dedication';
@@ -25,6 +26,7 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
   const [error, setError] = useState('');
   const [origin, setOrigin] = useState('');
   const toast = useToast();
+  const dialog = useDialog();
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -63,13 +65,102 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
   }
 
   async function remove() {
-    const sure = confirm(
-      'למחוק את החלוקה?\n\nהיא תיעלם מהאתר ומהרשימות. מי שייכנס לקישור יראה הודעה שהחלוקה הסתיימה.\nהקריאות שכבר נעשו נשמרות.',
-    );
+    const sure = await dialog.confirm({
+      tone: 'danger',
+      icon: 'trash',
+      title: 'למחוק את החלוקה?',
+      body: <>״{state?.campaign.title}״ תיעלם מהאתר ומהרשימות.</>,
+      points: ['מי שייכנס לקישור יראה שהחלוקה הסתיימה', 'כל הקריאות והשמות נשמרים, ואפשר לשחזר'],
+      confirmLabel: 'מחיקת החלוקה',
+    });
     if (!sure) return;
     if (await run('delete', {}, 'החלוקה נמחקה')) {
       if (!state?.owner) router.replace(`/c/${slug}/removed`);
     }
+  }
+
+  async function addBook() {
+    if (!state) return;
+    const next = state.campaign.copies + 1;
+    const ok = await dialog.confirm({
+      icon: 'book-plus',
+      badge: String(next),
+      title: `להוסיף ספר תהילים ${next}?`,
+      body: 'ספר שלם נוסף ייפתח בלשונית משלו, וכל הפרקים בו יהיו פנויים.',
+      points: ['מה שכבר נלקח ונקרא לא משתנה', 'אפשר להוריד אותו כל עוד אף אחד לא לקח ממנו'],
+      confirmLabel: `הוספת ספר ${next}`,
+    });
+    if (ok) await run('addCopy', {}, `ספר תהילים ${next} נוסף`);
+  }
+
+  async function removeBook() {
+    if (!state) return;
+    const n = state.campaign.copies;
+    const ok = await dialog.confirm({
+      icon: 'book-minus',
+      badge: String(n),
+      title: `להוריד את ספר ${n}?`,
+      body: 'אף אחד עוד לא לקח ממנו פרקים, אז שום קריאה לא תאבד.',
+      confirmLabel: `הורדת ספר ${n}`,
+    });
+    if (ok) await run('removeCopy', {}, `ספר ${n} הוסר`);
+  }
+
+  async function newRound() {
+    const ok = await dialog.confirm({
+      tone: 'danger',
+      icon: 'refresh',
+      title: 'להתחיל סבב חדש?',
+      body: 'כל הפרקים יחזרו להיות פנויים, וכולם יוכלו לקחת מההתחלה.',
+      points: ['מי שבאמצע קריאה יאבד את הפרקים שלקח', 'הספרים שהושלמו נשארים בספירה'],
+      confirmLabel: 'התחלת סבב חדש',
+    });
+    if (ok) await run('newRound', {}, 'סבב חדש התחיל');
+  }
+
+  async function closeCampaign() {
+    const ok = await dialog.confirm({
+      icon: 'lock',
+      title: 'לסגור את החלוקה?',
+      body: 'היא תישאר באתר, אבל אי אפשר יהיה לקחת פרקים חדשים. אפשר לפתוח אותה מחדש בכל רגע.',
+      confirmLabel: 'סגירת החלוקה',
+    });
+    if (ok) await run('close', {}, 'החלוקה נסגרה');
+  }
+
+  async function releaseUnit(u: AdminUnit) {
+    const ok = await dialog.confirm({
+      icon: 'release',
+      title: `לשחרר את ${u.parts > 1 ? u.label : u.detail}?`,
+      body: <>{u.takerName ?? 'המשתתף'} לא יראה אותו יותר אצלו, והוא יחזור להיות פנוי לכולם.</>,
+      confirmLabel: 'שחרור',
+    });
+    if (ok) await run('release', { unitIds: [u.id] }, 'שוחרר');
+  }
+
+  async function changeKind(kind: Kind, split119: boolean) {
+    const label = KINDS.find((k) => k.value === kind)?.label ?? '';
+    const ok = await dialog.confirm({
+      icon: 'refresh',
+      title: `לשנות ל״${label}״?`,
+      body: 'החלוקה תיבנה מחדש לפי הסוג החדש. עוד אף אחד לא לקח, אז אף אחד לא מושפע.',
+      points: ['קישורים לפרקים בודדים ששלחתם קודם יפסיקו לעבוד', 'הקישור לחלוקה עצמה נשאר אותו קישור'],
+      confirmLabel: 'שינוי סוג החלוקה',
+    });
+    if (ok) await run('changeKind', { kind, split119 }, 'סוג החלוקה עודכן');
+  }
+
+  async function renameUnit(u: AdminUnit) {
+    const name = await dialog.prompt({
+      icon: 'edit',
+      title: 'תיקון השם',
+      body: <>השם שיופיע ליד {u.parts > 1 ? u.label : u.detail}</>,
+      initial: u.takerName ?? '',
+      placeholder: 'השם',
+      maxLength: 60,
+      confirmLabel: 'שמירה',
+    });
+    if (name) await run('renameTaker', { unitIds: [u.id], name }, 'השם עודכן');
   }
 
   const publicUrl = `${origin}/c/${slug}`;
@@ -182,11 +273,8 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
               <span className={`status-tag ${u.status}`}>{u.status === 'read' ? 'נקרא' : 'בקריאה'}</span>
               {!deleted && (
                 <UnitMenu u={u} onRead={() => run('markRead', { unitIds: [u.id] }, 'סומן כנקרא')}
-                  onRename={() => {
-                    const name = prompt('השם שיוצג:', u.takerName ?? '');
-                    if (name && name.trim()) void run('renameTaker', { unitIds: [u.id], name }, 'השם עודכן');
-                  }}
-                  onRelease={() => confirm('לשחרר בחזרה לרשימה?') && run('release', { unitIds: [u.id] }, 'שוחרר')} />
+                  onRename={() => void renameUnit(u)}
+                  onRelease={() => void releaseUnit(u)} />
               )}
             </div>
           ))}
@@ -226,11 +314,11 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
             </span>
             <span className="ctrl">
               <button type="button" aria-label="הוספת ספר" disabled={campaign.copies >= MAX_COPIES}
-                onClick={() => confirm(`להוסיף ספר תהילים שלם נוסף (ספר ${campaign.copies + 1})?`) && run('addCopy', {}, 'נוסף ספר תהילים')}>+</button>
+                onClick={() => void addBook()}>+</button>
               <b aria-live="polite">{campaign.copies}</b>
               <button type="button" aria-label="הסרת הספר האחרון" disabled={campaign.copies <= 1 || !state.lastCopyFree}
                 title={!state.lastCopyFree ? 'מהספר האחרון כבר לקחו פרקים' : undefined}
-                onClick={() => confirm(`להוריד את ספר ${campaign.copies}? אף אחד עוד לא לקח ממנו.`) && run('removeCopy', {}, 'הספר הוסר')}>−</button>
+                onClick={() => void removeBook()}>−</button>
             </span>
           </div>
         </div>
@@ -239,7 +327,7 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
         <Settings key={`${campaign.title}|${campaign.description}|${campaign.openerName}`} state={state} onSave={(v) => run('settings', v, 'נשמר')} />
 
         <div className="section-label"><span>סוג החלוקה</span></div>
-        <KindPicker key={`${campaign.kind}|${state.split119}`} state={state} onSave={(kind, split119) => run('changeKind', { kind, split119 }, 'סוג החלוקה עודכן')} />
+        <KindPicker key={`${campaign.kind}|${state.split119}`} state={state} onSave={(kind, split119) => void changeKind(kind, split119)} />
 
         <div className="section-label"><span>עוד</span></div>
         <div className="list">
@@ -248,11 +336,11 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
               <span className="grow"><span className="title" style={{ display: 'block' }}>העתקת קישור הניהול</span><span className="sub">לניהול מטלפון אחר. פרטי, לא לשתף.</span></span>
             </button>
           )}
-          <button className="list-row" onClick={() => confirm('להתחיל סבב חדש? כל הפרקים יחזרו להיות פנויים.') && run('newRound', {}, 'סבב חדש התחיל')}>
+          <button className="list-row" onClick={() => void newRound()}>
             <span className="grow title">להתחיל סבב חדש</span>
           </button>
           {campaign.status === 'active' ? (
-            <button className="list-row" onClick={() => confirm('לסגור את החלוקה? היא תישאר באתר, אבל אי אפשר יהיה לקחת פרקים.') && run('close', {}, 'החלוקה נסגרה')}>
+            <button className="list-row" onClick={() => void closeCampaign()}>
               <span className="grow"><span className="title" style={{ display: 'block' }}>סגירת החלוקה</span><span className="sub">נשארת באתר, בלי אפשרות לקחת פרקים</span></span>
             </button>
           ) : (

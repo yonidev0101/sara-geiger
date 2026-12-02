@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { BookIcon, CheckIcon, ChevronIcon } from '@/components/Icons';
+import { useDialog } from '@/components/Dialog';
 import { Toast, useToast } from '@/components/Sheet';
 import { api, getDeviceId, subscribeLive } from '@/components/client';
 import { segmentsOf } from '@/lib/divisions';
@@ -19,6 +20,7 @@ export function UnitView({ unit }: { unit: ReaderUnit }) {
   const [me, setMe] = useState<PublicUnit | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const toast = useToast();
+  const dialog = useDialog();
   const segments = segmentsOf(unit.ref);
 
   const refresh = useCallback(async () => {
@@ -55,7 +57,13 @@ export function UnitView({ unit }: { unit: ReaderUnit }) {
   }
 
   async function release() {
-    if (!confirm(`לשחרר את ${unit.label} בחזרה לרשימה?`)) return;
+    const ok = await dialog.confirm({
+      icon: 'release',
+      title: `לשחרר את ${unit.label}?`,
+      body: 'הוא יחזור להיות פנוי, ומישהו אחר יוכל לקחת אותו ולקרוא.',
+      confirmLabel: 'שחרור',
+    });
+    if (!ok) return;
     await api(`/api/c/${slug}/actions`, { action: 'release', unitIds: [unit.id], device: getDeviceId() }).catch(() => {});
     router.push(`/c/${slug}`);
   }
