@@ -1,18 +1,23 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { CheckIcon, CopyIcon, ShareIcon } from '@/components/Icons';
 import { Ring } from '@/components/Ring';
 import { Toast, useToast } from '@/components/Sheet';
-import { api, remember, shareLink, subscribeLive } from '@/components/client';
+import { api, ApiError, remember, shareLink, subscribeLive, track } from '@/components/client';
 import { dedicationLine } from '@/lib/dedication';
+import { KINDS, type Kind } from '@/lib/divisions';
 import { freeListMessage } from '@/lib/share';
 import { site } from '@/lib/site';
 import { DEDICATION_LABELS, type AdminState, type AdminUnit, type DedicationKind } from '@/lib/types';
 
+const MAX_COPIES = 20;
+
 export function ManageView({ slug, initialKey, created: justCreated }: { slug: string; initialKey: string; created: boolean }) {
+  const router = useRouter();
   const [created, setCreated] = useState(justCreated);
   const [key, setKey] = useState(initialKey);
   const [ready, setReady] = useState(false);
@@ -29,29 +34,41 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
     setReady(true);
   }, [initialKey, slug]);
 
+  // Without a key the server may still let the site owner in (signed in to the console).
   const load = useCallback(async () => {
-    if (!key) return;
     try {
       setState(await api<AdminState>(`/api/c/${slug}/admin?key=${encodeURIComponent(key)}`));
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'משהו השתבש');
+      setError(err instanceof ApiError && err.status === 403 && !key ? 'no-key' : err instanceof Error ? err.message : 'משהו השתבש');
     }
   }, [key, slug]);
 
   useEffect(() => {
-    if (!key) return;
+    if (!ready) return;
     void load();
     return subscribeLive(slug, () => void load());
-  }, [key, slug, load]);
+  }, [ready, slug, load]);
 
-  async function run(action: string, extra: Record<string, unknown> = {}, done?: string) {
+  async function run(action: string, extra: Record<string, unknown> = {}, done?: string): Promise<boolean> {
     try {
       await api(`/api/c/${slug}/admin`, { key, action, ...extra });
       if (done) toast.show(done);
       await load();
+      return true;
     } catch (err) {
       toast.show(err instanceof Error ? err.message : 'משהו השתבש');
+      return false;
+    }
+  }
+
+  async function remove() {
+    const sure = confirm(
+      'למחוק את החלוקה?\n\nהיא תיעלם מהאתר ומהרשימות. מי שייכנס לקישור יראה הודעה שהחלוקה הסתיימה.\nהקריאות שכבר נעשו נשמרות.',
+    );
+    if (!sure) return;
+    if (await run('delete', {}, 'החלוקה נמחקה')) {
+      if (!state?.owner) router.replace(`/c/${slug}/removed`);
     }
   }
 
@@ -59,11 +76,15 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
   const adminUrl = `${origin}/c/${slug}/manage?key=${encodeURIComponent(key)}`;
   const copy = (text: string, msg: string) => navigator.clipboard?.writeText(text).then(() => toast.show(msg));
 
-  if (ready && (!key || (error && !state))) {
+  if (ready && !state && error) {
     return (
       <AppFrame title="ניהול" back={`/c/${slug}`}>
         <div className="empty" style={{ marginTop: 24 }}>
-          <span>{error || 'כדי לנהל את החלוקה צריך את קישור הניהול שקיבלתם כשפתחתם אותה.'}</span>
+          <span>
+            {error === 'no-key'
+              ? 'אפשר לנהל את החלוקה מהטלפון שבו היא נפתחה, או בעזרת קישור הניהול שהתקבל בפתיחה.'
+              : error}
+          </span>
           <Link href={`/c/${slug}`} className="btn">לדף החלוקה</Link>
         </div>
       </AppFrame>
@@ -76,19 +97,38 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
   const { campaign, counts } = state;
   const people = state.units.filter((u) => u.status !== 'free');
   const shareText = `${campaign.title}\nחלוקת תהילים ${dedicationLine(campaign.dedication)}. בחרו פרק והצטרפו:`;
+  const deleted = state.deleted;
 
   return (
-    <AppFrame title={created ? 'החלוקה נפתחה' : 'ניהול החלוקה'} back={`/c/${slug}`}>
+    <AppFrame title={created ? 'החלוקה נפתחה' : 'ניהול החלוקה'} back={state.owner ? '/admin' : `/c/${slug}`}>
+      {state.owner && (
+        <div className="owner-strip" role="note">
+          <span>מצב מנהל האתר</span>
+          <Link href="/admin">לממשק הניהול</Link>
+        </div>
+      )}
+
+      {deleted && (
+        <section className="card deleted-card">
+          <div className="eyebrow" style={{ color: 'var(--danger)' }}>החלוקה מחוקה</div>
+          <p style={{ margin: '6px 0 12px' }}>
+            נמחקה {new Date(deleted.at).toLocaleDateString('he-IL')} על ידי {deleted.by === 'owner' ? 'מנהל האתר' : 'מי שפתח אותה'}.
+            היא לא מופיעה באתר, ומי שנכנס לקישור רואה שהיא הסתיימה. כל הנתונים שמורים.
+          </p>
+          <button className="btn btn-block" onClick={() => run('restore', {}, 'החלוקה שוחזרה וחזרה לאתר')}>שחזור החלוקה</button>
+        </section>
+      )}
+
       {created ? (
         <section className="success">
           <div className="success-mark"><CheckIcon /></div>
           <h1 className="h1">החלוקה נפתחה!</h1>
           <p className="lead">עכשיו שלחו את הקישור למשפחה ולחברים</p>
           <button className="btn btn-block" style={{ marginTop: 12 }} onClick={() => shareLink(publicUrl, shareText)}><ShareIcon /> שיתוף הקישור</button>
-          <button className="btn btn-secondary btn-block" onClick={() => copy(publicUrl, 'הקישור הועתק')}><CopyIcon /> העתקת הקישור</button>
+          <button className="btn btn-secondary btn-block" onClick={() => { track({ event: 'copy-link' }); void copy(publicUrl, 'הקישור הועתק'); }}><CopyIcon /> העתקת הקישור</button>
           <Link href={`/c/${slug}`} className="btn btn-ghost btn-block">לדף החלוקה</Link>
           <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-            הניהול נשמר במכשיר הזה. בכל רגע אפשר להגיע אליו מכפתור המידע בדף החלוקה.
+            הניהול נשמר בטלפון הזה. בכל רגע אפשר להגיע אליו מ״הקריאה שלי״ או מכפתור המידע בדף החלוקה.
           </p>
           <button className="text-btn" onClick={() => setCreated(false)}>להגדרות וניהול</button>
         </section>
@@ -98,24 +138,25 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
           <div className="grow">
             <h1 className="h1">{campaign.title}</h1>
             <div className="camp-meta">
-              {campaign.kindLabel} · {counts.free} פנויים · {state.participants} משתתפים{campaign.status === 'closed' ? ' · סגורה' : ''}
+              {campaign.kindLabel}{campaign.copies > 1 ? ` · ${campaign.copies} ספרים` : ''} · {counts.free} פנויים · {state.participants} משתתפים{campaign.status === 'closed' ? ' · סגורה' : ''}
             </div>
+            {!deleted && <Link href={`/c/${slug}`} className="text-btn" style={{ padding: '6px 0 0', fontSize: 14, display: 'inline-block' }}>לדף החלוקה ←</Link>}
           </div>
         </section>
       )}
 
-      {!created && (
+      {!created && !deleted && (
         <>
           <div className="section-label"><span>שיתוף</span></div>
           <div className="list">
             <button className="list-row" onClick={() => shareLink(publicUrl, shareText)}><ShareIcon /><span className="grow title">שיתוף הקישור</span></button>
             {counts.free > 0 && (
-              <button className="list-row" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(freeListMessage(origin, state))}`, '_blank', 'noopener')}>
+              <button className="list-row" onClick={() => { track({ event: 'wa-list' }); window.open(`https://wa.me/?text=${encodeURIComponent(freeListMessage(origin, state))}`, '_blank', 'noopener'); }}>
                 <span style={{ width: 22 }} /><span className="grow"><span className="title" style={{ display: 'block' }}>רשימת הפנויים לוואטסאפ</span><span className="sub">קישור לכל פרק: לוחצים ולוקחים</span></span>
               </button>
             )}
             <button className="list-row" onClick={() => shareLink(publicUrl, statusMessage(state))}><span style={{ width: 22 }} /><span className="grow title">שליחת עדכון מצב</span></button>
-            <button className="list-row" onClick={() => copy(publicUrl, 'הקישור הועתק')}><CopyIcon /><span className="grow title">העתקת הקישור</span></button>
+            <button className="list-row" onClick={() => { track({ event: 'copy-link' }); void copy(publicUrl, 'הקישור הועתק'); }}><CopyIcon /><span className="grow title">העתקת הקישור</span></button>
           </div>
         </>
       )}
@@ -139,8 +180,14 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
                 </div>
               </div>
               <span className={`status-tag ${u.status}`}>{u.status === 'read' ? 'נקרא' : 'בקריאה'}</span>
-              <UnitMenu u={u} onRead={() => run('markRead', { unitIds: [u.id] }, 'סומן כנקרא')}
-                onRelease={() => confirm('לשחרר בחזרה לרשימה?') && run('release', { unitIds: [u.id] }, 'שוחרר')} />
+              {!deleted && (
+                <UnitMenu u={u} onRead={() => run('markRead', { unitIds: [u.id] }, 'סומן כנקרא')}
+                  onRename={() => {
+                    const name = prompt('השם שיוצג:', u.takerName ?? '');
+                    if (name && name.trim()) void run('renameTaker', { unitIds: [u.id], name }, 'השם עודכן');
+                  }}
+                  onRelease={() => confirm('לשחרר בחזרה לרשימה?') && run('release', { unitIds: [u.id] }, 'שוחרר')} />
+              )}
             </div>
           ))}
         </div>
@@ -157,7 +204,7 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
                   <span className="serif" style={{ fontSize: 17 }}>{d.name}</span>
                 </span>
                 <span className="switch" title="להציג">
-                  <input type="checkbox" checked={!d.hidden} aria-label={`להציג את ${d.name}`}
+                  <input type="checkbox" checked={!d.hidden} disabled={!!deleted} aria-label={`להציג את ${d.name}`}
                     onChange={(e) => run('hideDedication', { dedicationId: d.id, hidden: !e.target.checked })} />
                   <span />
                 </span>
@@ -167,32 +214,65 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
         </>
       )}
 
-      <div className="section-label"><span>הגדרות</span></div>
-      <Settings state={state} onSave={(v) => run('settings', v, 'נשמר')} />
+      {!deleted && (<>
+        <div className="section-label"><span>ספרי תהילים</span></div>
+        <div className="list">
+          <div className="stepper">
+            <span>
+              <span style={{ display: 'block', fontWeight: 600 }}>{campaign.copies === 1 ? 'ספר אחד' : `${campaign.copies} ספרים`}</span>
+              <span className="muted" style={{ fontSize: 13 }}>
+                ספר נוסף נפתח בלשונית משלו. מה שכבר נלקח ונקרא לא משתנה.
+              </span>
+            </span>
+            <span className="ctrl">
+              <button type="button" aria-label="הוספת ספר" disabled={campaign.copies >= MAX_COPIES}
+                onClick={() => confirm(`להוסיף ספר תהילים שלם נוסף (ספר ${campaign.copies + 1})?`) && run('addCopy', {}, 'נוסף ספר תהילים')}>+</button>
+              <b aria-live="polite">{campaign.copies}</b>
+              <button type="button" aria-label="הסרת הספר האחרון" disabled={campaign.copies <= 1 || !state.lastCopyFree}
+                title={!state.lastCopyFree ? 'מהספר האחרון כבר לקחו פרקים' : undefined}
+                onClick={() => confirm(`להוריד את ספר ${campaign.copies}? אף אחד עוד לא לקח ממנו.`) && run('removeCopy', {}, 'הספר הוסר')}>−</button>
+            </span>
+          </div>
+        </div>
 
-      <div className="section-label"><span>עוד</span></div>
-      <div className="list">
-        <button className="list-row" onClick={() => copy(adminUrl, 'קישור הניהול הועתק. אל תשתפו אותו.')}>
-          <span className="grow"><span className="title" style={{ display: 'block' }}>העתקת קישור הניהול</span><span className="sub">לגישה מטלפון אחר. פרטי, לא לשתף.</span></span>
-        </button>
-        <button className="list-row" onClick={() => confirm('להתחיל סבב חדש? כל הפרקים יחזרו להיות פנויים.') && run('newRound', {}, 'סבב חדש התחיל')}>
-          <span className="grow title">להתחיל סבב חדש</span>
-        </button>
-        {campaign.status === 'active' ? (
-          <button className="list-row" onClick={() => confirm('לסגור את החלוקה?') && run('close', {}, 'החלוקה נסגרה')}>
-            <span className="grow title" style={{ color: 'var(--danger)' }}>סגירת החלוקה</span>
+        <div className="section-label"><span>פרטי החלוקה</span></div>
+        <Settings key={`${campaign.title}|${campaign.description}|${campaign.openerName}`} state={state} onSave={(v) => run('settings', v, 'נשמר')} />
+
+        <div className="section-label"><span>סוג החלוקה</span></div>
+        <KindPicker key={`${campaign.kind}|${state.split119}`} state={state} onSave={(kind, split119) => run('changeKind', { kind, split119 }, 'סוג החלוקה עודכן')} />
+
+        <div className="section-label"><span>עוד</span></div>
+        <div className="list">
+          {key && (
+            <button className="list-row" onClick={() => copy(adminUrl, 'קישור הניהול הועתק. אל תשתפו אותו.')}>
+              <span className="grow"><span className="title" style={{ display: 'block' }}>העתקת קישור הניהול</span><span className="sub">לניהול מטלפון אחר. פרטי, לא לשתף.</span></span>
+            </button>
+          )}
+          <button className="list-row" onClick={() => confirm('להתחיל סבב חדש? כל הפרקים יחזרו להיות פנויים.') && run('newRound', {}, 'סבב חדש התחיל')}>
+            <span className="grow title">להתחיל סבב חדש</span>
           </button>
-        ) : (
-          <button className="list-row" onClick={() => run('reopen', {}, 'החלוקה נפתחה מחדש')}><span className="grow title">פתיחה מחדש</span></button>
-        )}
-      </div>
+          {campaign.status === 'active' ? (
+            <button className="list-row" onClick={() => confirm('לסגור את החלוקה? היא תישאר באתר, אבל אי אפשר יהיה לקחת פרקים.') && run('close', {}, 'החלוקה נסגרה')}>
+              <span className="grow"><span className="title" style={{ display: 'block' }}>סגירת החלוקה</span><span className="sub">נשארת באתר, בלי אפשרות לקחת פרקים</span></span>
+            </button>
+          ) : (
+            <button className="list-row" onClick={() => run('reopen', {}, 'החלוקה נפתחה מחדש')}><span className="grow title">פתיחה מחדש</span></button>
+          )}
+          <button className="list-row" onClick={remove}>
+            <span className="grow">
+              <span className="title" style={{ display: 'block', color: 'var(--danger)' }}>מחיקת החלוקה</span>
+              <span className="sub">נעלמת מהאתר. מי שייכנס לקישור יראה שהיא הסתיימה</span>
+            </span>
+          </button>
+        </div>
+      </>)}
       </>)}
       <Toast message={toast.message} />
     </AppFrame>
   );
 }
 
-function UnitMenu({ u, onRead, onRelease }: { u: AdminUnit; onRead: () => void; onRelease: () => void }) {
+function UnitMenu({ u, onRead, onRename, onRelease }: { u: AdminUnit; onRead: () => void; onRename: () => void; onRelease: () => void }) {
   return (
     <details className="more" style={{ position: 'relative' }}>
       <summary className="icon-btn" aria-label="פעולות">
@@ -200,6 +280,7 @@ function UnitMenu({ u, onRead, onRelease }: { u: AdminUnit; onRead: () => void; 
       </summary>
       <div className="popover" style={{ top: 44, width: 180, insetInlineEnd: 0, padding: 6, gap: 0 }}>
         {u.status === 'taken' && <button className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }} onClick={onRead}>סימון כנקרא</button>}
+        <button className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }} onClick={onRename}>תיקון השם</button>
         <button className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }} onClick={onRelease}>שחרור</button>
       </div>
     </details>
@@ -209,6 +290,8 @@ function UnitMenu({ u, onRead, onRelease }: { u: AdminUnit; onRead: () => void; 
 function Settings({ state, onSave }: { state: AdminState; onSave: (v: Record<string, unknown>) => void }) {
   const c = state.campaign;
   const [title, setTitle] = useState(c.title);
+  const [description, setDescription] = useState(c.description ?? '');
+  const [openerName, setOpenerName] = useState(c.openerName ?? '');
   const [deadline, setDeadline] = useState(c.deadline ?? '');
   const [isPublic, setIsPublic] = useState(c.isPublic);
   const [autoRenew, setAutoRenew] = useState(c.autoRenew);
@@ -218,9 +301,18 @@ function Settings({ state, onSave }: { state: AdminState; onSave: (v: Record<str
   const [dedicationName, setDedicationName] = useState(c.dedication?.name ?? '');
   return (
     <form className="card" onSubmit={(e) => { e.preventDefault(); onSave({
-      title, deadline: deadline || null, isPublic, autoRenew, releaseDays: releaseDays ? Number(releaseDays) : null,
+      title, description, openerName, deadline: deadline || null, isPublic, autoRenew, releaseDays: releaseDays ? Number(releaseDays) : null,
       dedicationKind, dedicationName: forSara ? '' : dedicationName,
     }); }}>
+      <div className="field">
+        <label htmlFor="s-title">שם החלוקה</label>
+        <input id="s-title" className="input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="s-desc">כמה מילים למשתתפים</label>
+        <textarea id="s-desc" className="input textarea" rows={3} maxLength={600} value={description}
+          onChange={(e) => setDescription(e.target.value)} placeholder="יופיע בראש דף החלוקה. לא חובה." />
+      </div>
       <div className="field">
         <span className="label">למי מוקדשת החלוקה</span>
         <div className="pills">
@@ -236,8 +328,8 @@ function Settings({ state, onSave }: { state: AdminState; onSave: (v: Record<str
         )}
       </div>
       <div className="field">
-        <label htmlFor="s-title">שם החלוקה</label>
-        <input id="s-title" className="input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <label htmlFor="s-opener">שם הפותח/ת</label>
+        <input id="s-opener" className="input" maxLength={60} value={openerName} onChange={(e) => setOpenerName(e.target.value)} placeholder="לא חובה" />
       </div>
       <div className="field">
         <label htmlFor="s-deadline">תאריך יעד</label>
@@ -265,6 +357,39 @@ function Settings({ state, onSave }: { state: AdminState; onSave: (v: Record<str
       </div>
       <button className="btn btn-block" style={{ marginTop: 8 }}>שמירה</button>
     </form>
+  );
+}
+
+function KindPicker({ state, onSave }: { state: AdminState; onSave: (kind: Kind, split119: boolean) => void }) {
+  const [kind, setKind] = useState<Kind>(state.campaign.kind);
+  const [split119, setSplit119] = useState(state.split119);
+  if (!state.canChangeKind) {
+    return (
+      <div className="card">
+        <div style={{ fontWeight: 600 }}>{state.campaign.kindLabel}</div>
+        <p className="muted" style={{ fontSize: 14, margin: '4px 0 0' }}>
+          כבר לקחו פרקים, ולכן אי אפשר לשנות את סוג החלוקה בלי לפגוע במי שקורא. אפשר לשנות אחרי שמתחיל סבב חדש.
+        </p>
+      </div>
+    );
+  }
+  const changed = kind !== state.campaign.kind || (kind === 'chapters' && split119 !== state.split119);
+  return (
+    <div className="card">
+      <p className="muted" style={{ fontSize: 14, margin: '0 0 12px' }}>עוד אף אחד לא לקח פרק, אז אפשר לשנות.</p>
+      <div className="pills">
+        {KINDS.map((k) => (
+          <button type="button" key={k.value} className="pill" aria-pressed={kind === k.value} onClick={() => setKind(k.value)}>{k.label}</button>
+        ))}
+      </div>
+      {kind === 'chapters' && (
+        <label className="switch-row" style={{ margin: '8px -18px 0' }}>
+          <span>לפצל את פרק קי״ט ל־22 חלקים</span>
+          <span className="switch"><input type="checkbox" checked={split119} onChange={(e) => setSplit119(e.target.checked)} /><span /></span>
+        </label>
+      )}
+      <button className="btn btn-block" style={{ marginTop: 12 }} disabled={!changed} onClick={() => onSave(kind, split119)}>שינוי סוג החלוקה</button>
+    </div>
   );
 }
 

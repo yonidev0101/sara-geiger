@@ -74,6 +74,61 @@ alter table campaigns add column if not exists copies int not null default 1;
 alter table units add column if not exists copy int not null default 1;
 alter table units add column if not exists progress int[] not null default '{}';
 
+alter table campaigns add column if not exists description text;
+alter table campaigns add column if not exists deleted_at timestamptz;
+alter table campaigns add column if not exists deleted_by text;
+
+-- Site owner's console: sessions (only a hash of each cookie is kept), sign-in attempts, a log of actions.
+create table if not exists admin_sessions (
+  id serial primary key,
+  token_hash text unique not null,
+  device_label text,
+  created_at timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked boolean not null default false
+);
+create table if not exists admin_attempts (
+  id serial primary key,
+  ok boolean not null,
+  device_label text,
+  created_at timestamptz not null default now()
+);
+create table if not exists admin_audit (
+  id serial primary key,
+  action text not null,
+  slug text,
+  detail text,
+  created_at timestamptz not null default now()
+);
+create table if not exists kv (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Anonymous visit statistics: no IP address, no name; the visitor is the random id the browser already keeps.
+create table if not exists hits (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  visitor text,
+  type text not null default 'view',
+  name text,
+  path text,
+  page text,
+  campaign_slug text,
+  source text,
+  device text,
+  os text,
+  browser text,
+  standalone boolean not null default false
+);
+
+create index if not exists hits_at_idx on hits (at);
+create index if not exists hits_visitor_idx on hits (visitor, at);
+create index if not exists hits_campaign_idx on hits (campaign_slug, at);
+create index if not exists readings_created_idx on readings (created_at);
+create index if not exists activity_created_idx on activity (created_at);
 create index if not exists activity_campaign_idx on activity (campaign_id, created_at desc);
 create index if not exists units_device_idx on units (taker_device);
 create index if not exists units_campaign_idx on units (campaign_id, idx);

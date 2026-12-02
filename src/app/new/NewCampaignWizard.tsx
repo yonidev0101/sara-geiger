@@ -19,6 +19,7 @@ export function NewCampaignWizard() {
   const [title, setTitle] = useState('');
   const [openerName, setOpenerName] = useState('');
   const [deadline, setDeadline] = useState('');
+  const [description, setDescription] = useState('');
   const [split119, setSplit119] = useState(false);
   const [isPublic, setIsPublic] = useState(true);
   const [forSara, setForSara] = useState(true);
@@ -41,7 +42,7 @@ export function NewCampaignWizard() {
     try {
       if (openerName.trim()) remember('name', openerName.trim());
       const res = await api<{ slug: string; adminToken: string }>('/api/campaigns', {
-        title, kind, copies, split119, openerName, deadline: deadline || null, isPublic,
+        title, description, kind, copies, split119, openerName, deadline: deadline || null, isPublic,
         dedicationKind, dedicationName: forSara ? '' : dedicationName,
       });
       remember(`admin.${res.slug}`, res.adminToken);
@@ -77,7 +78,7 @@ export function NewCampaignWizard() {
             <div className="stepper">
               <span>
                 <span style={{ display: 'block', fontWeight: 600 }}>כמה ספרי תהילים?</span>
-                <span className="muted" style={{ fontSize: 13 }}>{copies === 1 ? 'ספר אחד שלם' : `${copies} ספרים שלמים, כל אחד בלשונית משלו`}</span>
+                <span className="muted" style={{ fontSize: 13 }}>{copies === 1 ? 'ספר אחד שלם. אפשר להוסיף ספרים גם אחר כך' : `${copies} ספרים שלמים, כל אחד בלשונית משלו`}</span>
               </span>
               <span className="ctrl">
                 <button type="button" aria-label="ספר נוסף" onClick={() => setCopies(Math.min(20, copies + 1))} disabled={copies >= 20}>+</button>
@@ -139,6 +140,11 @@ export function NewCampaignWizard() {
             <div className="suggest">
               {(forSara ? SARA_TITLES : OTHER_TITLES).map((t) => <button key={t} type="button" onClick={() => setTitle(t)}>{t}</button>)}
             </div>
+          </div>
+          <div className="field">
+            <label htmlFor="desc">כמה מילים למשתתפים <span className="muted" style={{ fontWeight: 400 }}>(לא חובה)</span></label>
+            <textarea id="desc" className="input textarea" rows={3} maxLength={600} value={description} onChange={(e) => setDescription(e.target.value)}
+              placeholder="לדוגמה: נשמח שכל אחד ייקח כמה פרקים ויסיים עד השלושים" />
           </div>
           <div className="field">
             <label htmlFor="opener">השם שלך</label>

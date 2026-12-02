@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { SiteFooter } from '@/components/SiteFooter';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
@@ -162,6 +163,8 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
           {campaign.deadline && <div className="camp-meta">עד {hebrewDate(campaign.deadline)}</div>}
         </div>
       </section>
+
+      {campaign.description && <p className="camp-desc">{campaign.description}</p>}
 
       {!active && <div className="banner" style={{ marginTop: 12 }}>החלוקה סגורה כרגע.</div>}
 
@@ -516,6 +519,7 @@ function InfoSheet({ state, slug, isAdmin, one, many, onClose }: { state: Campai
       {isAdmin && (
         <Link href={`/c/${slug}/manage`} className="btn btn-secondary btn-block"><SettingsIcon /> ניהול החלוקה</Link>
       )}
+      <SiteFooter />
     </Sheet>
   );
 }

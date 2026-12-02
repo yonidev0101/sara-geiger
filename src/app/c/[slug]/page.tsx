@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { getState, UserError } from '@/lib/campaigns';
+import { notFound, redirect } from 'next/navigation';
+import { getState, GONE, UserError } from '@/lib/campaigns';
 import { dedicationLine } from '@/lib/dedication';
 import { site } from '@/lib/site';
 import { CampaignView } from './CampaignView';
@@ -12,6 +12,7 @@ async function load(slug: string) {
     return await getState(slug, null);
   } catch (err) {
     if (err instanceof UserError && err.status === 404) notFound();
+    if (err instanceof UserError && err.status === GONE) redirect(`/c/${slug}/removed`);
     throw err;
   }
 }

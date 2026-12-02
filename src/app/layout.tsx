@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Splash } from '@/components/Splash';
 import { SwRegister } from '@/components/SwRegister';
+import { Track } from '@/components/Track';
 import { site } from '@/lib/site';
 import './globals.css';
 
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Splash />
         {children}
         <SwRegister />
+        <Track />
       </body>
     </html>
   );

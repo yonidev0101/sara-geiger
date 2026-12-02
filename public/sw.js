@@ -12,7 +12,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin')) return;
 
   // Immutable build assets and icons: cache first.
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {

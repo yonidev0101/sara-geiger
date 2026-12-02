@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SiteFooter } from '@/components/SiteFooter';
 import { AppFrame } from '@/components/AppShell';
 import { ChevronIcon } from '@/components/Icons';
 import { getStats, listPublicCampaigns } from '@/lib/campaigns';
@@ -57,6 +58,7 @@ export default async function Home() {
           <b>{stats.books}</b> {stats.books === 1 ? 'ספר תהילים שלם הושלם' : 'ספרי תהילים שלמים הושלמו'} לעילוי נשמתה
         </div>
       )}
+      <SiteFooter />
     </AppFrame>
   );
 }

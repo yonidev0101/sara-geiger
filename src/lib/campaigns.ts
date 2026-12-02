@@ -1,6 +1,7 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { query, tx } from './db';
-import { buildUnits, kindLabel, segmentsOf, type Kind } from './divisions';
+import { buildUnits, isKind, kindLabel, segmentsOf, type Kind } from './divisions';
 import { newSlug, newToken } from './ids';
 import { publish } from './events';
 import type {
@@ -40,6 +41,9 @@ interface CampaignRow {
   dedication_kind: DedicationKind | null;
   dedication_name: string | null;
   copies: number;
+  description: string | null;
+  deleted_at: Date | null;
+  deleted_by: string | null;
 }
 
 interface UnitRow {
@@ -60,7 +64,8 @@ interface UnitRow {
 }
 
 const CAMPAIGN_COLS = `id, slug, admin_token, title, kind, split119, opener_name,
-  to_char(deadline, 'YYYY-MM-DD') as deadline, is_public, auto_renew, round, completed_rounds, status, release_days, dedication_kind, dedication_name, copies`;
+  to_char(deadline, 'YYYY-MM-DD') as deadline, is_public, auto_renew, round, completed_rounds, status, release_days, dedication_kind, dedication_name, copies,
+  description, deleted_at, deleted_by`;
 
 export const MAX_TAKE = 200;
 export const MAX_COPIES = 20;
@@ -70,6 +75,22 @@ function clean(value: unknown, max: number): string | null {
   const s = value.replace(/\s+/g, ' ').trim().slice(0, max);
   return s.length ? s : null;
 }
+
+/** Like clean(), but keeps line breaks (at most one empty line in a row). */
+function cleanText(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const s = value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, max);
+  return s.length ? s : null;
+}
+
+export const MAX_DESCRIPTION = 600;
 
 function cleanDevice(value: unknown): string | null {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value) ? value : null;
@@ -91,6 +112,7 @@ function toPublic(c: CampaignRow): PublicCampaign {
     releaseDays: c.release_days,
     dedication: mainDedication(c),
     copies: c.copies ?? 1,
+    description: c.description ?? null,
   };
 }
 
@@ -108,10 +130,14 @@ function countUnits(units: { status: UnitStatus }[]): Counts {
   return counts;
 }
 
-async function findCampaign(slug: string, client?: PoolClient, lock = false): Promise<CampaignRow> {
+/** Status for a campaign its opener deleted: pages say "this campaign was removed" instead of "not found". */
+export const GONE = 410;
+
+async function findCampaign(slug: string, client?: PoolClient, lock = false, includeDeleted = false): Promise<CampaignRow> {
   const sql = `select ${CAMPAIGN_COLS} from campaigns where slug = $1${lock ? ' for update' : ''}`;
   const rows = client ? (await client.query(sql, [slug])).rows : await query<CampaignRow>(sql, [slug]);
   if (!rows[0]) throw new UserError('החלוקה לא נמצאה', 404);
+  if (rows[0].deleted_at && !includeDeleted) throw new UserError('החלוקה הזאת נמחקה', GONE, { gone: true });
   return rows[0] as CampaignRow;
 }
 
@@ -161,6 +187,7 @@ export interface CreateInput {
   copies?: unknown;
   dedicationKind?: unknown;
   dedicationName?: unknown;
+  description?: unknown;
 }
 
 export async function createCampaign(input: CreateInput): Promise<{ slug: string; adminToken: string }> {
@@ -173,12 +200,10 @@ export async function createCampaign(input: CreateInput): Promise<{ slug: string
     typeof input.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.deadline) ? input.deadline : null;
   const split119 = kind === 'chapters' && input.split119 === true;
   const dedicationName = clean(input.dedicationName, 80);
+  const description = cleanText(input.description, MAX_DESCRIPTION);
   const copiesRaw = Number(input.copies ?? 1);
   const copies = Number.isInteger(copiesRaw) && copiesRaw >= 1 && copiesRaw <= MAX_COPIES ? copiesRaw : 1;
-  const base = buildUnits(kind, split119);
-  const units = Array.from({ length: copies }, (_, c) =>
-    base.map((u) => ({ ...u, copy: c + 1, detail: copies > 1 ? `${u.detail} · תהילים ${c + 1}` : u.detail })),
-  ).flat();
+  const units = Array.from({ length: copies }, (_, c) => bookUnits(kind, split119, c + 1, copies > 1)).flat();
   const adminToken = newToken();
 
   return tx(async (client) => {
@@ -189,27 +214,37 @@ export async function createCampaign(input: CreateInput): Promise<{ slug: string
       slug = newSlug();
     }
     const res = await client.query(
-      `insert into campaigns (slug, admin_token, title, kind, split119, opener_name, deadline, is_public, dedication_kind, dedication_name, copies)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+      `insert into campaigns (slug, admin_token, title, kind, split119, opener_name, deadline, is_public, dedication_kind, dedication_name, copies, description)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
       [slug, adminToken, title, kind, split119, openerName, deadline, input.isPublic !== false,
-        dedicationName ? cleanDedicationKind(input.dedicationKind) : null, dedicationName, copies],
+        dedicationName ? cleanDedicationKind(input.dedicationKind) : null, dedicationName, copies, description],
     );
-    const id = res.rows[0].id as number;
-    // Insert in batches to stay well under Postgres's limit on query parameters.
-    for (let start = 0; start < units.length; start += 1000) {
-      const values: unknown[] = [];
-      const tuples = units.slice(start, start + 1000).map((u, j) => {
-        const o = j * 8;
-        values.push(id, start + j, u.label, u.sublabel, u.detail, u.group, u.ref, u.copy);
-        return `($${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7}, $${o + 8})`;
-      });
-      await client.query(
-        `insert into units (campaign_id, idx, label, sublabel, detail, group_label, ref, copy) values ${tuples.join(', ')}`,
-        values,
-      );
-    }
+    await insertUnits(client, res.rows[0].id as number, units, 0);
     return { slug, adminToken };
   });
+}
+
+type NewUnit = ReturnType<typeof buildUnits>[number] & { copy: number };
+
+/** The units of one whole book. With several books, each detail says which book it belongs to. */
+function bookUnits(kind: Kind, split119: boolean, copy: number, numbered: boolean): NewUnit[] {
+  return buildUnits(kind, split119).map((u) => ({ ...u, copy, detail: numbered ? `${u.detail} · תהילים ${copy}` : u.detail }));
+}
+
+async function insertUnits(client: PoolClient, campaignId: number, units: NewUnit[], firstIdx: number) {
+  // Insert in batches to stay well under Postgres's limit on query parameters.
+  for (let start = 0; start < units.length; start += 1000) {
+    const values: unknown[] = [];
+    const tuples = units.slice(start, start + 1000).map((u, j) => {
+      const o = j * 8;
+      values.push(campaignId, firstIdx + start + j, u.label, u.sublabel, u.detail, u.group, u.ref, u.copy);
+      return `($${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7}, $${o + 8})`;
+    });
+    await client.query(
+      `insert into units (campaign_id, idx, label, sublabel, detail, group_label, ref, copy) values ${tuples.join(', ')}`,
+      values,
+    );
+  }
 }
 
 // ---------------------------------------------------------------- read
@@ -223,7 +258,11 @@ async function loadUnits(campaignId: number): Promise<UnitRow[]> {
 }
 
 export async function getState(slug: string, device: unknown): Promise<CampaignState> {
-  const c = await findCampaign(slug);
+  return stateOf(await findCampaign(slug), device);
+}
+
+async function stateOf(c: CampaignRow, device: unknown): Promise<CampaignState> {
+  const slug = c.slug;
   const dev = cleanDevice(device);
   if (await releaseStale(c)) await publish({ slug, type: 'update' });
   const units = await loadUnits(c.id);
@@ -290,7 +329,7 @@ export async function listPublicCampaigns(limit = 12): Promise<CampaignSummary[]
        count(*) filter (where u.status = 'read')::int as read,
        count(*)::int as total
      from campaigns c join units u on u.campaign_id = c.id
-     where c.is_public and c.status = 'active'
+     where c.is_public and c.status = 'active' and c.deleted_at is null
      group by c.id
      order by c.created_at desc
      limit $1`,
@@ -526,15 +565,26 @@ async function startNewRound(client: PoolClient, campaignId: number) {
 
 // ---------------------------------------------------------------- admin
 
-export async function assertAdmin(slug: string, key: unknown): Promise<CampaignRow> {
-  const c = await findCampaign(slug);
-  if (typeof key !== 'string' || key !== c.admin_token) throw new UserError('קישור הניהול לא תקין', 403);
+/**
+ * Who may manage a campaign: whoever holds its management key (the opener's phone keeps it),
+ * or the site owner signed in to the console, who also sees deleted campaigns.
+ */
+export async function assertAdmin(slug: string, key: unknown, owner = false): Promise<CampaignRow> {
+  const c = await findCampaign(slug, undefined, false, owner);
+  if (owner) return c;
+  if (typeof key !== 'string' || !safeEqual(key, c.admin_token)) throw new UserError('קישור הניהול לא תקין', 403);
   return c;
 }
 
-export async function getAdminState(slug: string, key: unknown): Promise<AdminState> {
-  const c = await assertAdmin(slug, key);
-  const state = await getState(slug, null);
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export async function getAdminState(slug: string, key: unknown, owner = false): Promise<AdminState> {
+  const c = await assertAdmin(slug, key, owner);
+  const state = await stateOf(c, null);
   const units = await loadUnits(c.id);
   const byId = new Map(units.map((u) => [u.id, u]));
   const adminDedications = await query<{ id: number; kind: DedicationKind; name: string; hidden: boolean }>(
@@ -549,6 +599,11 @@ export async function getAdminState(slug: string, key: unknown): Promise<AdminSt
       readAt: byId.get(u.id)?.read_at?.toISOString() ?? null,
     })),
     adminDedications,
+    split119: c.split119,
+    canChangeKind: units.every((u) => u.status === 'free'),
+    lastCopyFree: units.filter((u) => u.copy === c.copies).every((u) => u.status === 'free'),
+    deleted: c.deleted_at ? { at: c.deleted_at.toISOString(), by: c.deleted_by === 'owner' ? 'owner' : 'opener' } : null,
+    owner,
   };
 }
 
@@ -565,13 +620,45 @@ export interface AdminInput {
   releaseDays?: unknown;
   dedicationKind?: unknown;
   dedicationName?: unknown;
+  description?: unknown;
+  openerName?: unknown;
+  kind?: unknown;
+  split119?: unknown;
+  name?: unknown;
 }
 
-export async function adminAction(slug: string, input: AdminInput): Promise<void> {
-  const c = await assertAdmin(slug, input.key);
+/** Runs one management action. `owner` is the site owner from the console; their actions are logged. */
+export async function adminAction(slug: string, input: AdminInput, owner = false): Promise<void> {
+  const c = await assertAdmin(slug, input.key, owner);
   const ids = Array.isArray(input.unitIds) ? input.unitIds.filter((x): x is number => Number.isInteger(x)) : [];
+  if (c.deleted_at && input.action !== 'restore') throw new UserError('החלוקה מחוקה. קודם צריך לשחזר אותה.');
 
   switch (input.action) {
+    case 'delete':
+      await query('update campaigns set deleted_at = now(), deleted_by = $2 where id = $1', [c.id, owner ? 'owner' : 'opener']);
+      break;
+    case 'restore':
+      if (!owner) throw new UserError('רק מנהל האתר יכול לשחזר חלוקה', 403);
+      await query('update campaigns set deleted_at = null, deleted_by = null where id = $1', [c.id]);
+      break;
+    case 'setPublic':
+      await query('update campaigns set is_public = $1 where id = $2', [input.isPublic !== false, c.id]);
+      break;
+    case 'addCopy':
+      await tx((client) => addCopy(client, c.id));
+      break;
+    case 'removeCopy':
+      await tx((client) => removeCopy(client, c.id));
+      break;
+    case 'changeKind':
+      await tx((client) => changeKind(client, c.id, input.kind, input.split119 === true));
+      break;
+    case 'renameTaker': {
+      const name = clean(input.name, 60);
+      if (!name) throw new UserError('צריך למלא שם');
+      await query(`update units set taker_name = $1 where campaign_id = $2 and id = any($3::int[]) and status <> 'free'`, [name, c.id, ids]);
+      break;
+    }
     case 'release':
       await query(
         `update units set status = 'free', taker_name = null, taker_device = null, taken_at = null, progress = '{}', read_at = null
@@ -616,12 +703,143 @@ export async function adminAction(slug: string, input: AdminInput): Promise<void
           c.id,
         ]);
       }
+      if ('description' in input) {
+        await query('update campaigns set description = $1 where id = $2', [cleanText(input.description, MAX_DESCRIPTION), c.id]);
+      }
+      if ('openerName' in input) {
+        await query('update campaigns set opener_name = $1 where id = $2', [clean(input.openerName, 60), c.id]);
+      }
       break;
     }
     default:
       throw new UserError('פעולה לא מוכרת');
   }
-  await publish({ slug, type: 'update' });
+  if (owner) {
+    await query('insert into admin_audit (action, slug, detail) values ($1, $2, $3)', [
+      String(input.action),
+      slug,
+      ids.length ? `${ids.length} חלקים` : null,
+    ]);
+  }
+  await publish({ slug, type: input.action === 'delete' ? 'deleted' : 'update' });
+}
+
+async function lockCampaign(client: PoolClient, id: number): Promise<CampaignRow> {
+  const { rows } = await client.query(`select ${CAMPAIGN_COLS} from campaigns where id = $1 for update`, [id]);
+  return rows[0] as CampaignRow;
+}
+
+/** Adds one more whole book to a running campaign, without touching what was already taken or read. */
+async function addCopy(client: PoolClient, id: number) {
+  const c = await lockCampaign(client, id);
+  if (c.copies >= MAX_COPIES) throw new UserError(`אפשר עד ${MAX_COPIES} ספרים בחלוקה אחת`);
+  // A single book had no number in its details; once there are two, both say which book they are.
+  if (c.copies === 1) {
+    await client.query(`update units set detail = detail || ' · תהילים 1' where campaign_id = $1 and copy = 1`, [id]);
+  }
+  const { rows } = await client.query('select coalesce(max(idx), -1)::int as m from units where campaign_id = $1', [id]);
+  const copy = c.copies + 1;
+  await insertUnits(client, id, bookUnits(c.kind, c.split119, copy, true), rows[0].m + 1);
+  await client.query('update campaigns set copies = $2 where id = $1', [id, copy]);
+}
+
+/** Removes the last book, only while no one has taken anything from it. */
+async function removeCopy(client: PoolClient, id: number) {
+  const c = await lockCampaign(client, id);
+  if (c.copies <= 1) throw new UserError('בחלוקה יש ספר אחד בלבד');
+  const used = await client.query(
+    `select count(*)::int as n from units where campaign_id = $1 and copy = $2 and status <> 'free'`,
+    [id, c.copies],
+  );
+  if (used.rows[0].n > 0) throw new UserError('מהספר האחרון כבר לקחו פרקים, ולכן אי אפשר להוריד אותו');
+  await client.query('delete from units where campaign_id = $1 and copy = $2', [id, c.copies]);
+  await client.query('update campaigns set copies = $2 where id = $1', [id, c.copies - 1]);
+  if (c.copies - 1 === 1) {
+    await client.query(`update units set detail = regexp_replace(detail, ' · תהילים 1$', '') where campaign_id = $1`, [id]);
+  }
+}
+
+/** Changes how the book is divided. Allowed only while nothing is taken, so no one loses their reading. */
+async function changeKind(client: PoolClient, id: number, kindInput: unknown, split119Input: boolean) {
+  if (!isKind(kindInput)) throw new UserError('סוג חלוקה לא תקין');
+  const c = await lockCampaign(client, id);
+  const used = await client.query(`select count(*)::int as n from units where campaign_id = $1 and status <> 'free'`, [id]);
+  if (used.rows[0].n > 0) throw new UserError('אפשר לשנות את סוג החלוקה רק לפני שמישהו לקח פרק');
+  const split119 = kindInput === 'chapters' && split119Input;
+  if (kindInput === c.kind && split119 === c.split119) return;
+  await client.query('delete from units where campaign_id = $1', [id]);
+  const units = Array.from({ length: c.copies }, (_, i) => bookUnits(kindInput, split119, i + 1, c.copies > 1)).flat();
+  await insertUnits(client, id, units, 0);
+  await client.query('update campaigns set kind = $2, split119 = $3 where id = $1', [id, kindInput, split119]);
+}
+
+/** For the "campaign removed" page: what the link was, so the message can name it. */
+export async function getGoneCampaign(slug: string): Promise<{ title: string; dedication: { kind: DedicationKind; name: string } | null } | null> {
+  const rows = await query<{ title: string; dedication_kind: DedicationKind | null; dedication_name: string | null }>(
+    'select title, dedication_kind, dedication_name from campaigns where slug = $1 and deleted_at is not null',
+    [slug],
+  );
+  return rows[0] ? { title: rows[0].title, dedication: mainDedication(rows[0]) } : null;
+}
+
+/**
+ * The campaigns opened on this phone. The phone sends the management keys it keeps;
+ * only pairs whose key matches are returned.
+ */
+export async function getOpenedCampaigns(pairs: unknown): Promise<(CampaignSummary & { status: 'active' | 'closed'; deleted: boolean })[]> {
+  if (!Array.isArray(pairs)) return [];
+  const valid = pairs
+    .filter((p): p is { slug: string; key: string } => !!p && typeof p.slug === 'string' && typeof p.key === 'string')
+    .slice(0, 100);
+  if (!valid.length) return [];
+  const rows = await query<{
+    slug: string;
+    admin_token: string;
+    title: string;
+    kind: Kind;
+    opener_name: string | null;
+    round: number;
+    dedication_kind: DedicationKind | null;
+    dedication_name: string | null;
+    copies: number;
+    deadline: string | null;
+    status: 'active' | 'closed';
+    deleted: boolean;
+    participants: number;
+    free: number;
+    taken: number;
+    read: number;
+    total: number;
+  }>(
+    `select c.slug, c.admin_token, c.title, c.kind, c.opener_name, c.round, c.dedication_kind, c.dedication_name, c.copies,
+       to_char(c.deadline, 'YYYY-MM-DD') as deadline, c.status, (c.deleted_at is not null) as deleted,
+       (select count(distinct device) from activity a where a.campaign_id = c.id and a.device is not null)::int as participants,
+       count(u.id) filter (where u.status = 'free')::int as free,
+       count(u.id) filter (where u.status = 'taken')::int as taken,
+       count(u.id) filter (where u.status = 'read')::int as read,
+       count(u.id)::int as total
+     from campaigns c left join units u on u.campaign_id = c.id
+     where c.slug = any($1::text[])
+     group by c.id
+     order by c.created_at desc`,
+    [valid.map((p) => p.slug)],
+  );
+  return rows
+    .filter((r) => valid.some((p) => p.slug === r.slug && safeEqual(p.key, r.admin_token)))
+    .map((r) => ({
+      slug: r.slug,
+      title: r.title,
+      dedication: mainDedication(r),
+      copies: r.copies ?? 1,
+      kindLabel: kindLabel(r.kind),
+      openerName: r.opener_name,
+      round: r.round,
+      deadline: r.deadline,
+      participants: r.participants,
+      counts: { free: r.free, taken: r.taken, read: r.read, total: r.total },
+      status: r.status,
+      deleted: r.deleted,
+    }));
 }
 
 // ---------------------------------------------------------------- reader and "my chapters"
@@ -670,7 +888,7 @@ export async function getMyUnits(device: unknown): Promise<MyUnit[]> {
   }>(
     `select u.id, u.label, u.sublabel, u.detail, u.ref, u.progress, u.group_label, u.copy, c.kind, u.status, c.slug, c.title, c.status as cstatus
      from units u join campaigns c on c.id = u.campaign_id
-     where u.taker_device = $1 and u.status in ('taken', 'read')
+     where u.taker_device = $1 and u.status in ('taken', 'read') and c.deleted_at is null
      order by (u.status = 'read'), c.created_at desc, u.idx
      limit 300`,
     [dev],

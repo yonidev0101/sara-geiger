@@ -6,7 +6,7 @@ import { pool } from './db';
 // process LISTENs once and fans the event out to its open SSE connections.
 // This keeps updates working even if Railway runs more than one replica.
 
-export type LiveEvent = { slug: string; type: 'update' | 'completed'; round?: number };
+export type LiveEvent = { slug: string; type: 'update' | 'completed' | 'deleted'; round?: number };
 
 const CHANNEL = 'mizmor_events';
 

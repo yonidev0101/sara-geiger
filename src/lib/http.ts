@@ -5,10 +5,14 @@ import { DbConfigError } from './db';
 type Globals = { __hits?: Map<string, { n: number; reset: number }> };
 const g = globalThis as unknown as Globals;
 
-/** A small in-memory limit on writes per IP, enough to stop accidental floods. */
+/**
+ * A small in-memory limit per IP and per route, enough to stop accidental floods.
+ * Each route counts on its own, so statistics beacons never use up the quota for taking chapters.
+ */
 export function rateLimited(req: Request, max = 60, windowMs = 60_000): boolean {
   const hits = (g.__hits ??= new Map());
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const route = new URL(req.url).pathname.replace(/^\/api\/c\/[^/]+/, '/api/c/*');
+  const ip = `${req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'}|${route}`;
   const now = Date.now();
   const entry = hits.get(ip);
   if (!entry || entry.reset < now) {

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { getReaderUnit, UserError } from '@/lib/campaigns';
+import { notFound, redirect } from 'next/navigation';
+import { getReaderUnit, GONE, UserError } from '@/lib/campaigns';
 import { segmentsOf } from '@/lib/divisions';
 import { getSegmentVerses, TEXT_CREDIT } from '@/lib/text';
 import { ReaderView } from './ReaderView';
@@ -21,6 +21,7 @@ async function load({ params, searchParams }: Props) {
     unit = await getReaderUnit(slug, id, null);
   } catch (err) {
     if (err instanceof UserError && err.status === 404) notFound();
+    if (err instanceof UserError && err.status === GONE) redirect(`/c/${slug}/removed`);
     throw err;
   }
   const p = Number((await searchParams).p ?? 0);

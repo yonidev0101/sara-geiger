@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { getReaderUnit, UserError } from '@/lib/campaigns';
+import { notFound, redirect } from 'next/navigation';
+import { getReaderUnit, GONE, UserError } from '@/lib/campaigns';
 import { dedicationLine } from '@/lib/dedication';
 import { TakeOne } from './TakeOne';
 
@@ -16,6 +16,7 @@ async function load({ params }: Params) {
     return await getReaderUnit(slug, id, null);
   } catch (err) {
     if (err instanceof UserError && err.status === 404) notFound();
+    if (err instanceof UserError && err.status === GONE) redirect(`/c/${slug}/removed`);
     throw err;
   }
 }

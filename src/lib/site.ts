@@ -9,6 +9,8 @@ export const site = {
   about: null as string | null,
   // Path under /public, e.g. '/sara.jpg'. Leave null to show the placeholder frame.
   photo: null as string | null,
+  // A contact address for privacy requests, shown on /privacy. Leave null to point people to the family.
+  contact: null as string | null,
 };
 
 export const honoreeLine = `${site.honoree} ז״ל`;

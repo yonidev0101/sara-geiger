@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { SiteFooter } from '@/components/SiteFooter';
 import { useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { CheckIcon, ChevronIcon } from '@/components/Icons';
 import { api, getDeviceId } from '@/components/client';
 import type { MyUnit } from '@/lib/types';
+import { OpenedCampaigns } from './OpenedCampaigns';
 import { bookHref, groupMine, partsDone, unitHref, type MineEntry } from '@/lib/units';
 
 export function MineView() {
@@ -53,6 +55,8 @@ export function MineView() {
           )}
         </>
       )}
+      <OpenedCampaigns />
+      <SiteFooter />
     </AppFrame>
   );
 }

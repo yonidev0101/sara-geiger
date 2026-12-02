@@ -53,12 +53,27 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
     cache: 'no-store',
   });
   const data = await res.json().catch(() => ({}));
+  // A campaign that was deleted: every page of it moves to the page that says so.
+  const gone = res.status === 410 && data.gone && url.match(/^\/api\/c\/([^/?]+)/);
+  if (gone) window.location.replace(`/c/${gone[1]}/removed`);
   if (!res.ok) throw new ApiError(data.error ?? 'משהו השתבש', res.status, data);
   return data as T;
 }
 
+/** Sends one anonymous statistics signal (a page view or a named event). Never throws, never waits. */
+export function track(data: Record<string, unknown>) {
+  try {
+    const body = JSON.stringify({ visitor: getDeviceId(), path: location.pathname, ...data });
+    if (navigator.sendBeacon?.(`/api/t`, new Blob([body], { type: 'application/json' }))) return;
+    void fetch('/api/t', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {});
+  } catch {
+    // statistics are optional
+  }
+}
+
 /** Opens the native share sheet, or WhatsApp where that isn't available. */
 export async function shareLink(url: string, text: string) {
+  track({ event: 'share' });
   if (navigator.share) {
     try {
       await navigator.share({ title: text, text, url });

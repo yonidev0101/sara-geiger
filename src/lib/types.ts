@@ -45,6 +45,8 @@ export interface PublicCampaign {
   copies: number;
   /** The campaign's own dedication, shown up front instead of the default one. */
   dedication: { kind: DedicationKind; name: string } | null;
+  /** A few lines from the opener, shown at the top of the campaign. */
+  description: string | null;
 }
 
 export interface Counts {
@@ -78,6 +80,14 @@ export interface AdminUnit extends PublicUnit {
 export interface AdminState extends CampaignState {
   units: AdminUnit[];
   adminDedications: { id: number; kind: DedicationKind; name: string; hidden: boolean }[];
+  split119: boolean;
+  /** The division can change only while nothing is taken. */
+  canChangeKind: boolean;
+  /** The last book can be removed only while nothing in it is taken. */
+  lastCopyFree: boolean;
+  deleted: { at: string; by: 'opener' | 'owner' } | null;
+  /** True when the site owner is looking, from the console. */
+  owner: boolean;
 }
 
 export interface CampaignSummary {
