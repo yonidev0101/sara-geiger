@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
-import { CheckIcon, CopyIcon, ShareIcon } from '@/components/Icons';
+import { CheckIcon, ChevronIcon, CopyIcon, ShareIcon } from '@/components/Icons';
 import { Ring } from '@/components/Ring';
 import { useDialog } from '@/components/Dialog';
 import { Toast, useToast } from '@/components/Sheet';
@@ -187,6 +187,8 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
 
   const { campaign, counts } = state;
   const people = state.units.filter((u) => u.status !== 'free');
+  // One row per reader, open to see their chapters: the newest readers stay on top.
+  const readers = [...people.reduce((m, u) => m.set(u.takerName ?? 'משתתף', [...(m.get(u.takerName ?? 'משתתף') ?? []), u]), new Map<string, AdminUnit[]>())];
   const shareText = `${campaign.title}\nחלוקת תהילים ${dedicationLine(campaign.dedication)}. בחרו פרק והצטרפו:`;
   const deleted = state.deleted;
 
@@ -254,30 +256,50 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
 
       {!created && (<>
       <div className="section-label">
-        <span>מי קורא ({people.length})</span>
+        <span>מי קורא ({readers.length})</span>
         {people.length > 0 && <button className="text-btn" style={{ padding: 0, fontSize: 13 }} onClick={() => downloadCsv(campaign.title, people)}>הורדה לאקסל</button>}
       </div>
       {people.length === 0 ? (
         <div className="empty">עדיין אף אחד לא לקח. שתפו את הקישור!</div>
       ) : (
         <div className="list">
-          {people.map((u) => (
-            <div key={u.id} className="person-row">
-              <div className="grow">
-                <div style={{ fontWeight: 600 }}>{u.takerName ?? 'משתתף'}</div>
-                <div className="muted" style={{ fontSize: 13 }}>
-                  {u.parts > 1 ? u.label : u.detail}
-                  {u.status === 'taken' && u.parts > 1 ? ` · ${u.progress.length}/${u.parts}` : ''}
+          {readers.map(([name, units]) => {
+            const read = units.filter((u) => u.status === 'read').length;
+            const done = read === units.length;
+            return (
+              <details key={name} className="reader-group">
+                <summary className="person-row">
+                  <span className="reader-avatar" aria-hidden="true">{name.trim().charAt(0) || '·'}</span>
+                  <span className="grow">
+                    <span style={{ fontWeight: 600, display: 'block' }}>{name}</span>
+                    <span className="muted" style={{ fontSize: 13 }}>
+                      {units.length === 1 ? (units[0].parts > 1 ? units[0].label : units[0].detail) : `${units.length} ${campaign.kind === 'chapters' ? 'פרקים' : 'חלקים'}`}
+                      {units.length > 1 && ` · ${done ? 'כולם נקראו' : `${read} נקראו`}`}
+                    </span>
+                  </span>
+                  <span className={`status-tag ${done ? 'read' : 'taken'}`}>{done ? 'סיים' : 'בקריאה'}</span>
+                  <span className="chev reader-chev" aria-hidden="true"><ChevronIcon /></span>
+                </summary>
+                <div className="reader-units">
+                  {units.map((u) => (
+                    <div key={u.id} className="reader-unit">
+                      <span className={`dot ${u.status === 'read' ? 'ok' : 'wait'}`} aria-hidden="true" />
+                      <span className="grow">
+                        {u.parts > 1 ? u.label : u.detail}
+                        {u.status === 'taken' && u.parts > 1 ? ` · ${u.progress.length}/${u.parts}` : ''}
+                        <span className="muted"> · {u.status === 'read' ? 'נקרא' : 'בקריאה'}</span>
+                      </span>
+                      {!deleted && (
+                        <UnitMenu u={u} onRead={() => run('markRead', { unitIds: [u.id] }, 'סומן כנקרא')}
+                          onRename={() => void renameUnit(u)}
+                          onRelease={() => void releaseUnit(u)} />
+                      )}
+                    </div>
+                  ))}
                 </div>
-              </div>
-              <span className={`status-tag ${u.status}`}>{u.status === 'read' ? 'נקרא' : 'בקריאה'}</span>
-              {!deleted && (
-                <UnitMenu u={u} onRead={() => run('markRead', { unitIds: [u.id] }, 'סומן כנקרא')}
-                  onRename={() => void renameUnit(u)}
-                  onRelease={() => void releaseUnit(u)} />
-              )}
-            </div>
-          ))}
+              </details>
+            );
+          })}
         </div>
       )}
 

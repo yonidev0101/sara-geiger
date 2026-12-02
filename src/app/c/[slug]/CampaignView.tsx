@@ -306,7 +306,7 @@ function BookCard({ slug, group, copy, copies, units }: { slug: string; group: s
   const done = read === units.length;
   return (
     <Link href={bookHref(slug, group, copy)} className={`mine-card ${done ? 'done' : ''}`}>
-      <div className="t">{copies > 1 ? `${group} · ${copy}` : group}</div>
+      <div className="t">{copies > 1 ? `${group} · תהילים ${copy}` : group}</div>
       <div className="s">{done ? 'נקרא כולו, תודה!' : `${read} מתוך ${units.length} פרקים`}</div>
       <div className="progress" aria-hidden="true"><div className="read" style={{ width: `${(read / units.length) * 100}%` }} /></div>
     </Link>

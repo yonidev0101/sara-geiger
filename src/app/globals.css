@@ -539,3 +539,15 @@ html.splash-off #splash { display: none; }
 @keyframes dlg-in { from { opacity: 0; transform: translateY(14px) scale(.94); } }
 @keyframes dlg-out { to { opacity: 0; transform: scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .dlg, .dlg-backdrop { animation: none !important; } }
+
+/* ---------------------------------------------------------------- readers, grouped by person (campaign management) */
+.reader-group + .reader-group { border-top: 1px solid var(--track); }
+.reader-group > summary { list-style: none; cursor: pointer; }
+.reader-group > summary::-webkit-details-marker { display: none; }
+.reader-avatar { width: 38px; height: 38px; border-radius: 19px; background: var(--sand-soft); color: var(--gold-text); font-family: var(--serif); font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.reader-chev { transition: transform .2s; transform: rotate(-90deg); color: var(--line-strong); display: flex; }
+.reader-chev svg { width: 16px; height: 16px; }
+.reader-group[open] .reader-chev { transform: rotate(90deg); }
+.reader-units { padding: 0 16px 8px; margin-inline-start: 50px; }
+.reader-unit { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 2px 0; border-top: 1px solid var(--track); }
+.reader-unit .dot.wait { background: #D9C59A; }

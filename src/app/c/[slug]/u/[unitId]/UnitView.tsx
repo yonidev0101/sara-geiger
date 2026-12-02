@@ -21,6 +21,8 @@ export function UnitView({ unit }: { unit: ReaderUnit }) {
   const [busy, setBusy] = useState<number | null>(null);
   const toast = useToast();
   const dialog = useDialog();
+  // A chapter's label is only its number ("ג׳"); its detail says "פרק ג׳".
+  const name = /\s/.test(unit.label) ? unit.label : unit.detail.split(' · ')[0];
   const segments = segmentsOf(unit.ref);
 
   const refresh = useCallback(async () => {
@@ -59,7 +61,7 @@ export function UnitView({ unit }: { unit: ReaderUnit }) {
   async function release() {
     const ok = await dialog.confirm({
       icon: 'release',
-      title: `לשחרר את ${unit.label}?`,
+      title: `לשחרר את ${name}?`,
       body: 'הוא יחזור להיות פנוי, ומישהו אחר יוכל לקחת אותו ולקרוא.',
       confirmLabel: 'שחרור',
     });
@@ -69,10 +71,10 @@ export function UnitView({ unit }: { unit: ReaderUnit }) {
   }
 
   return (
-    <AppFrame title={unit.label} back={`/c/${slug}`} dock={mine && next >= 0}>
+    <AppFrame title={name} back={`/c/${slug}`} dock={mine && next >= 0}>
       <section className="unit-head">
         <div className="eyebrow">{dedicationLine(unit.dedication)}</div>
-        <h1 className="h1">{unit.label}</h1>
+        <h1 className="h1">{name}</h1>
         <div className="muted">{unit.detail} · {unit.campaignTitle}</div>
       </section>
 

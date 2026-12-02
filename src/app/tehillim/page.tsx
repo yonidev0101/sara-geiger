@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AppFrame } from '@/components/AppShell';
+import { SiteFooter } from '@/components/SiteFooter';
 import { ChevronIcon } from '@/components/Icons';
 import { hebNum } from '@/lib/hebrew';
 
@@ -40,6 +41,7 @@ export default function TehillimIndex() {
           </div>
         </div>
       ))}
+      <SiteFooter />
     </AppFrame>
   );
 }
