@@ -1,19 +1,51 @@
 {
-  "summary": "מזמור לשרה: אתר לחלוקת ספר תהילים משותפת לעילוי נשמת שרה בת צבי ז״ל, למשפחה ולחברים. לוקחים פרקים, קוראים ומסמנים בזמן אמת; פותחי חלוקה מנהלים אותה מהטלפון, ולבעל האתר יש ממשק ניהול ואנליטיקה. Next.js 15 ו-Postgres על Railway.",
-  "summaryAt": "2026-12-02T09:16:35.439Z",
+  "summary": "מזמור לשרה: אתר לחלוקת ספר תהילים משותפת לעילוי נשמת שרה בת צבי ז״ל, למשפחה ולחברים. לוקחים פרקים, קוראים ומסמנים בזמן אמת; מי שפותח חלוקה מנהל אותה מהטלפון, ולבעל האתר יש ממשק ניהול עם אנליטיקה עצמית. Next.js 15 ו-Postgres על Railway, נפרס אוטומטית מ-GitHub.",
+  "summaryAt": "2026-12-02T09:29:15.569Z",
   "links": [
     {
       "label": "האתר",
       "url": "https://sara-geiger-production.up.railway.app/",
-      "note": "האתר החי"
+      "note": "האתר החי, לשליחה למשפחה"
     },
     {
       "label": "ממשק ניהול",
       "url": "https://sara-geiger-production.up.railway.app/admin",
-      "note": "ניהול כל החלוקות ואנליטיקה; נכנסים עם הסיסמה"
+      "note": "כל החלוקות, מחיקה ושחזור, אנליטיקה ואבטחה; נכנסים עם הסיסמה"
+    },
+    {
+      "label": "בריאות השרת",
+      "url": "https://sara-geiger-production.up.railway.app/api/health",
+      "note": "בודק שהאתר מחובר לבסיס הנתונים"
+    },
+    {
+      "label": "דף פרטיות",
+      "url": "https://sara-geiger-production.up.railway.app/privacy",
+      "note": "מה נשמר באתר ולמה"
+    },
+    {
+      "label": "Railway",
+      "url": "https://railway.com/project/0c7ffd6c-68f1-40e2-9fd4-ee9f3f757ffe",
+      "note": "השרת ובסיס הנתונים (פרויקט astonishing-light); שם מגדירים את ADMIN_PASSWORD"
+    },
+    {
+      "label": "GitHub",
+      "url": "https://github.com/yonidev0101/sara-geiger",
+      "note": "הקוד; כל push ל-branch הראשי מעלה גרסה לאתר"
     }
   ],
   "decisions": [
+    {
+      "text": "Railway פורס אוטומטית מה-branch claude/wonderful-albattani-75zw5r (אין main ב-GitHub); העלאה = push אליו",
+      "date": "2026-12-02"
+    },
+    {
+      "text": "כלי Railway CLI נחסם ע\"י רימון (לא מקבל את התעודה); משנים הגדרות דרך ה-API של Railway עם Node",
+      "date": "2026-12-02"
+    },
+    {
+      "text": "קרדיט \"מבית YoniDev\" עם הלוגו מנקודה, מקשר ל-yonidev.dev, בתחתית הדפים",
+      "date": "2026-12-02"
+    },
     {
       "text": "אנליטיקה נשמרת באתר עצמו (טבלת hits), בלי Google Analytics, בלי IP ובלי עוגיות מעקב",
       "date": "2026-12-02"
@@ -37,12 +69,20 @@
       "line": "npm run dev"
     },
     {
+      "label": "בדיקות",
+      "line": "npm test"
+    },
+    {
+      "label": "בדיקת טיפוסים",
+      "line": "npm run typecheck"
+    },
+    {
       "label": "בנייה",
       "line": "npm run build"
     },
     {
-      "label": "בדיקות",
-      "line": "npm test"
+      "label": "העלאה לאתר",
+      "line": "git push origin claude/wonderful-albattani-75zw5r"
     }
   ],
   "releases": [
