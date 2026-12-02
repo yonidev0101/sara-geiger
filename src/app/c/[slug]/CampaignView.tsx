@@ -5,11 +5,12 @@ import { SiteFooter } from '@/components/SiteFooter';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
-import { CheckIcon, CopyIcon, InfoIcon, ListIcon, SettingsIcon, ShareIcon } from '@/components/Icons';
+import { CheckIcon, CopyIcon, InfoIcon, ListIcon, QrIcon, SettingsIcon, ShareIcon } from '@/components/Icons';
 import { LogoMark } from '@/components/Logo';
 import { Ring } from '@/components/Ring';
+import { RemindToggle } from '@/components/RemindToggle';
 import { Sheet, Toast, useToast } from '@/components/Sheet';
-import { api, ApiError, getDeviceId, remember, shareLink, subscribeLive, timeAgo } from '@/components/client';
+import { api, ApiError, getDeviceId, loadDoneImage, remember, shareDoneImage, shareLink, subscribeLive, timeAgo } from '@/components/client';
 import { hebNum, hebrewDate } from '@/lib/hebrew';
 import { dedicationLine, dedicationParts } from '@/lib/dedication';
 import { firstName } from '@/lib/letters';
@@ -160,7 +161,7 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
             {counts.free > 0 ? `${counts.free} ${many} פנויים` : `כל ה${many} נלקחו`}
             {state.participants > 0 && ` · ${state.participants} משתתפים`}
           </div>
-          {campaign.deadline && <div className="camp-meta">עד {hebrewDate(campaign.deadline)}</div>}
+          {campaign.deadline && <div className="camp-meta" suppressHydrationWarning>עד {hebrewDate(campaign.deadline)}{daysLeftText(campaign.deadline)}</div>}
         </div>
       </section>
 
@@ -176,6 +177,7 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
               e.type === 'unit' ? <MineCard key={e.unit.id} slug={slug} u={e.unit} /> : <BookCard key={`${e.copy}|${e.group}`} slug={slug} copies={copies} {...e} />,
             )}
           </div>
+          <RemindToggle slug={slug} open={active && mine.some((u) => u.status === 'taken')} />
         </>
       )}
 
@@ -281,7 +283,7 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
       {sheet === 'share' && <ShareSheet state={state} onLink={() => { setSheet(null); void share(); }} onDone={(msg) => { setSheet(null); toast.show(msg); }} onClose={() => setSheet(null)} />}
       {sheet === 'info' && <InfoSheet state={state} slug={slug} isAdmin={isAdmin} one={one} many={many} onClose={() => setSheet(null)} />}
       {campaign.dedication && <p className="memorial-note">{site.brandName} · לעילוי נשמת {site.honoree} ז״ל</p>}
-      {celebrate && <Celebration dedication={dedicationLine(campaign.dedication)} books={campaign.completedRounds} onClose={() => setCelebrate(false)} onShare={share} />}
+      {celebrate && <Celebration slug={slug} dedication={dedicationLine(campaign.dedication)} books={campaign.completedRounds} onClose={() => setCelebrate(false)} />}
       <Toast message={toast.message} />
     </AppFrame>
   );
@@ -346,6 +348,17 @@ function PartRow({ u, selected, onClick }: { u: PublicUnit; selected: boolean; o
       ) : null}
     </button>
   );
+}
+
+/** " · עוד 12 ימים" until the target date, " · היום" on it, nothing after it. */
+function daysLeftText(deadline: string): string {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const days = Math.round((Date.parse(`${deadline}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  if (days < 0) return '';
+  if (days === 0) return ' · היום';
+  if (days === 1) return ' · מחר';
+  if (days === 2) return ' · עוד יומיים';
+  return ` · עוד ${days} ימים`;
 }
 
 /** Short name of a unit for messages, e.g. "קי״ט נ׳" or "כ״ג". */
@@ -511,11 +524,15 @@ function InfoSheet({ state, slug, isAdmin, one, many, onClose }: { state: Campai
           </div>
         )}
       </div>
-      {campaign.dedication?.kind !== 'hatzlacha' && (
-        <Link href={`/tehillim/letters?name=${encodeURIComponent(firstName(campaign.dedication?.name ?? site.honoree))}&for=${slug}${campaign.dedication?.kind === 'refua' ? '&n=0' : ''}`} className="btn btn-secondary btn-block">
-          פרק קי״ט לפי אותיות {firstName(campaign.dedication?.name ?? site.honoree)}
-        </Link>
-      )}
+      {campaign.dedication?.kind !== 'hatzlacha' && (() => {
+        const name = firstName(campaign.dedication?.name ?? site.honoree);
+        const refua = campaign.dedication?.kind === 'refua';
+        return (
+          <Link href={`/tehillim/letters?name=${encodeURIComponent(name)}&for=${slug}${refua ? '&n=0' : '&full=1'}`} className="btn btn-secondary btn-block">
+            {refua ? `פרק קי״ט לפי אותיות ${name}` : `סדר אזכרה לפי אותיות ${name}`}
+          </Link>
+        );
+      })()}
       {isAdmin && (
         <Link href={`/c/${slug}/manage`} className="btn btn-secondary btn-block"><SettingsIcon /> ניהול החלוקה</Link>
       )}
@@ -524,7 +541,12 @@ function InfoSheet({ state, slug, isAdmin, one, many, onClose }: { state: Campai
   );
 }
 
-function Celebration({ dedication, books, onClose, onShare }: { dedication: string; books: number; onClose: () => void; onShare: () => void }) {
+function Celebration({ slug, dedication, books, onClose }: { slug: string; dedication: string; books: number; onClose: () => void }) {
+  // The image is fetched as soon as the screen opens, so the share sheet opens straight from the tap.
+  const [image, setImage] = useState<File | null>(null);
+  useEffect(() => {
+    void loadDoneImage(slug).then(setImage);
+  }, [slug]);
   return (
     <div className="backdrop center" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="celebrate" role="dialog" aria-modal="true" aria-label="הספר הושלם">
@@ -532,7 +554,9 @@ function Celebration({ dedication, books, onClose, onShare }: { dedication: stri
         <div className="eyebrow">ספר תהילים שלם</div>
         <h2 className="h1">הספר הושלם!</h2>
         <p>תודה לכל מי שקרא. ספר התהילים הושלם <b>{dedication}</b>{books > 1 ? `, כבר ${books} פעמים` : ''}.</p>
-        <button className="btn btn-block" onClick={onShare}><ShareIcon /> לשתף ולהמשיך לסבב הבא</button>
+        <button className="btn btn-block" onClick={() => void shareDoneImage(slug, `סיימנו ספר תהילים שלם ${dedication}. תודה לכל מי שקרא! מצטרפים לסבב הבא:`, image)}>
+          <ShareIcon /> שיתוף תמונת סיום
+        </button>
         <button className="btn btn-ghost btn-block" onClick={onClose}>סגירה</button>
       </div>
     </div>
@@ -577,6 +601,10 @@ function ShareSheet({ state, onLink, onDone, onClose }: {
             <span className="grow"><span className="title" style={{ display: 'block' }}>העתקת הרשימה</span><span className="sub">להדבקה בקבוצה או בכל מקום</span></span>
           </button>
         )}
+        <a className="list-row" href={`/c/${state.campaign.slug}/print`} target="_blank" rel="noopener" onClick={onClose}>
+          <QrIcon />
+          <span className="grow"><span className="title" style={{ display: 'block' }}>דף להדפסה עם קוד QR</span><span className="sub">לתלות בבית הכנסת או בבית האבלים</span></span>
+        </a>
       </div>
     </Sheet>
   );

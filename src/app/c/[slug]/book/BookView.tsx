@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { BookIcon, CheckIcon, ChevronIcon } from '@/components/Icons';
 import { useDialog } from '@/components/Dialog';
+import { RemindToggle } from '@/components/RemindToggle';
 import { Toast, useToast } from '@/components/Sheet';
 import { api, getDeviceId, subscribeLive } from '@/components/client';
 import { dedicationLine } from '@/lib/dedication';
@@ -107,6 +108,7 @@ export function BookView({ slug, group, copy }: { slug: string; group: string; c
               );
             })}
           </div>
+          <RemindToggle slug={slug} open={!!(active && next)} />
           {active && next && (
             <button className="btn btn-ghost btn-block" style={{ marginTop: 16 }} onClick={releaseRest}>לשחרר את מה שעוד לא נקרא</button>
           )}

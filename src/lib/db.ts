@@ -78,6 +78,26 @@ alter table campaigns add column if not exists description text;
 alter table campaigns add column if not exists deleted_at timestamptz;
 alter table campaigns add column if not exists deleted_by text;
 
+-- Reminders: a phone that asked to be reminded about chapters it took and has not finished.
+alter table units add column if not exists touched_at timestamptz;
+create table if not exists push_subs (
+  id serial primary key,
+  device text not null,
+  endpoint text unique not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists reminders (
+  device text not null,
+  campaign_id int not null references campaigns(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  last_sent timestamptz,
+  sent_count int not null default 0,
+  primary key (device, campaign_id)
+);
+create index if not exists push_subs_device_idx on push_subs (device);
+
 -- Site owner's console: sessions (only a hash of each cookie is kept), sign-in attempts, a log of actions.
 create table if not exists admin_sessions (
   id serial primary key,

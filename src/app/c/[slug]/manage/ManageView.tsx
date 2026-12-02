@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
-import { CheckIcon, ChevronIcon, CopyIcon, ShareIcon } from '@/components/Icons';
+import { BellIcon, CheckIcon, ChevronIcon, CopyIcon, ImageIcon, QrIcon, ShareIcon } from '@/components/Icons';
 import { Ring } from '@/components/Ring';
 import { useDialog } from '@/components/Dialog';
 import { Toast, useToast } from '@/components/Sheet';
-import { api, ApiError, remember, shareLink, subscribeLive, track } from '@/components/client';
+import { api, ApiError, remember, shareDoneImage, shareLink, subscribeLive, track } from '@/components/client';
 import { dedicationLine } from '@/lib/dedication';
 import { KINDS, type Kind } from '@/lib/divisions';
 import { freeListMessage } from '@/lib/share';
@@ -248,7 +248,18 @@ export function ManageView({ slug, initialKey, created: justCreated }: { slug: s
                 <span style={{ width: 22 }} /><span className="grow"><span className="title" style={{ display: 'block' }}>רשימת הפנויים לוואטסאפ</span><span className="sub">קישור לכל פרק: לוחצים ולוקחים</span></span>
               </button>
             )}
+            {counts.taken > 0 && (
+              <button className="list-row" onClick={() => { track({ event: 'wa-remind' }); window.open(`https://wa.me/?text=${encodeURIComponent(remindMessage(origin, state))}`, '_blank', 'noopener'); }}>
+                <BellIcon /><span className="grow"><span className="title" style={{ display: 'block' }}>תזכורת למי שעוד לא סיים</span><span className="sub">הודעה מוכנה לקבוצה, עם השמות והפרקים</span></span>
+              </button>
+            )}
             <button className="list-row" onClick={() => shareLink(publicUrl, statusMessage(state))}><span style={{ width: 22 }} /><span className="grow title">שליחת עדכון מצב</span></button>
+            <a className="list-row" href={`/c/${slug}/print`} target="_blank" rel="noopener"><QrIcon /><span className="grow title">דף להדפסה עם קוד QR</span></a>
+            {campaign.completedRounds > 0 && (
+              <button className="list-row" onClick={() => void shareDoneImage(slug, `סיימנו ספר תהילים שלם ${dedicationLine(campaign.dedication)}. תודה לכל מי שקרא!`)}>
+                <ImageIcon /><span className="grow title">תמונת סיום לשיתוף</span>
+              </button>
+            )}
             <button className="list-row" onClick={() => { track({ event: 'copy-link' }); void copy(publicUrl, 'הקישור הועתק'); }}><CopyIcon /><span className="grow title">העתקת הקישור</span></button>
           </div>
         </>
@@ -501,6 +512,28 @@ function KindPicker({ state, onSave }: { state: AdminState; onSave: (kind: Kind,
       <button className="btn btn-block" style={{ marginTop: 12 }} disabled={!changed} onClick={() => onSave(kind, split119)}>שינוי סוג החלוקה</button>
     </div>
   );
+}
+
+/** A gentle WhatsApp reminder to the group: who still has what, and where to mark it. */
+function remindMessage(origin: string, state: AdminState): string {
+  const { campaign, units } = state;
+  const byName = new Map<string, string[]>();
+  for (const u of units.filter((x) => x.status === 'taken')) {
+    const name = u.takerName ?? 'משתתף';
+    const label = u.parts > 1 ? `${u.label} (${u.progress.length}/${u.parts})` : u.sublabel ? `${u.sublabel} ${u.label}` : u.label;
+    byName.set(name, [...(byName.get(name) ?? []), label]);
+  }
+  const lines = [...byName].map(([name, list]) => `• ${name}: ${list.length > 8 ? `${list.slice(0, 8).join(', ')} ועוד ${list.length - 8}` : list.join(', ')}`);
+  return [
+    `*${campaign.title}*`,
+    dedicationLine(campaign.dedication),
+    '',
+    'תזכורת עדינה 🙏 עוד לא סומנו כנקראו:',
+    ...lines,
+    '',
+    'מי שכבר קרא, נשמח שיסמן ״קראתי״ בקישור:',
+    `${origin}/c/${campaign.slug}`,
+  ].join('\n');
 }
 
 function statusMessage(state: AdminState): string {

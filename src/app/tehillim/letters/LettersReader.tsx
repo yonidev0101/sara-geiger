@@ -11,10 +11,18 @@ export interface LetterSection {
   verses: Verse[];
 }
 
-export function LettersReader({ name, nameSections, neshamaSections, back, credit, withNeshama }: {
+export interface AzkaraChapter {
+  chapter: number;
+  label: string;
+  verses: Verse[];
+}
+
+export function LettersReader({ name, nameSections, neshamaSections, chapters, back, credit, withNeshama }: {
   name: string;
   nameSections: LetterSection[];
   neshamaSections: LetterSection[];
+  /** The memorial chapters, said first; empty for Psalm 119 alone. */
+  chapters: AzkaraChapter[];
   back: string;
   credit: string;
   withNeshama: boolean;
@@ -23,6 +31,7 @@ export function LettersReader({ name, nameSections, neshamaSections, back, credi
   const prefs = useReaderPrefs();
   const [draft, setDraft] = useState(name);
   const [neshama, setNeshama] = useState(withNeshama);
+  const full = chapters.length > 0;
 
   function apply(e: React.FormEvent) {
     e.preventDefault();
@@ -33,10 +42,10 @@ export function LettersReader({ name, nameSections, neshamaSections, back, credi
 
   return (
     <div className="reader-app">
-      <TopBar back={back} title="קי״ט לפי אותיות" actions={<ReaderSettings prefs={prefs} />} />
+      <TopBar back={back} title={full ? 'סדר אזכרה' : 'קי״ט לפי אותיות'} actions={<ReaderSettings prefs={prefs} />} />
       <main className="reader-main">
         <div className="reader-head">
-          <div className="eyebrow">פרק קי״ט לפי אותיות השם</div>
+          <div className="eyebrow">{full ? 'סדר אזכרה' : 'פרק קי״ט לפי אותיות השם'}</div>
           <h1 className="h1">{name || 'הזינו שם'}</h1>
           <div className="letters-strip" aria-label="האותיות">
             {nameSections.map((s, i) => <span key={i}>{s.letter}</span>)}
@@ -54,6 +63,21 @@ export function LettersReader({ name, nameSections, neshamaSections, back, credi
           <span className="switch"><input type="checkbox" checked={neshama} onChange={(e) => setNeshama(e.target.checked)} /><span /></span>
         </label>
 
+        {full && (
+          <>
+            <nav className="azkara-toc" aria-label="הפרקים">
+              {chapters.map((c) => <a key={c.chapter} href={`#ch-${c.chapter}`}>{c.label}</a>)}
+              <a href="#by-letters">קי״ט</a>
+            </nav>
+            {chapters.map((c) => (
+              <section key={c.chapter} id={`ch-${c.chapter}`} className="azkara-chapter" aria-label={`פרק ${c.label}`}>
+                <h2>פרק {c.label}</h2>
+                <ReaderVerses verses={c.verses} prefs={prefs} />
+              </section>
+            ))}
+            <div className="letters-divider" id="by-letters">פרק קי״ט לפי אותיות {name}</div>
+          </>
+        )}
         {nameSections.length === 0 && <div className="empty" style={{ marginTop: 16 }}>הזינו שם בעברית כדי לראות את הפסוקים.</div>}
         {nameSections.map((s, i) => <Section key={i} s={s} prefs={prefs} />)}
         {neshama && nameSections.length > 0 && (

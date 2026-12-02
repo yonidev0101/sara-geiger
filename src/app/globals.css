@@ -551,3 +551,44 @@ html.splash-off #splash { display: none; }
 .reader-units { padding: 0 16px 8px; margin-inline-start: 50px; }
 .reader-unit { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 2px 0; border-top: 1px solid var(--track); }
 .reader-unit .dot.wait { background: #D9C59A; }
+
+/* ---------------------------------------------------------------- "remind me" line under my chapters */
+.remind-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--gold-text); font-size: 14px; }
+.remind-row.on { border-style: solid; border-color: var(--sand); background: var(--sand-soft); }
+.remind-row svg { flex-shrink: 0; }
+.remind-row .text-btn { padding: 0; font-size: 13px; }
+.remind-btn { all: unset; cursor: pointer; text-align: start; font-weight: 600; color: var(--gold-text); }
+.remind-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 4px; }
+.remind-btn:disabled { opacity: .6; cursor: default; }
+
+/* ---------------------------------------------------------------- memorial order: the seven chapters before Psalm 119 */
+.azkara-chapter + .azkara-chapter { margin-top: 10px; }
+.azkara-chapter h2 { font-family: var(--serif); font-weight: 500; font-size: 22px; color: var(--ink); margin: 22px 0 6px; display: flex; align-items: baseline; gap: 10px; }
+.azkara-chapter h2 small { font-family: var(--sans); font-size: 13px; color: var(--muted); font-weight: 400; }
+.azkara-toc { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 4px; }
+.azkara-toc a { font-family: var(--serif); font-size: 15px; padding: 4px 12px; border-radius: 999px; background: var(--sand-soft); color: var(--gold-text); text-decoration: none; }
+
+/* ---------------------------------------------------------------- printable page with a QR code */
+.print-page { min-height: 100vh; background: var(--parchment); padding: 20px 12px 40px; }
+.print-bar { display: flex; gap: 10px; justify-content: center; margin-bottom: 18px; }
+.print-sheet { max-width: 560px; margin: 0 auto; background: var(--paper); border: 2px solid var(--sand); border-radius: 22px; padding: 40px 32px; text-align: center; color: var(--ink); }
+.print-brand { display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--serif); font-size: 20px; color: var(--ink-soft); }
+.print-eyebrow { margin-top: 26px; font-weight: 600; color: var(--gold-text); font-size: 18px; }
+.print-name { font-family: var(--serif); font-weight: 500; font-size: 46px; line-height: 1.15; margin: 4px 0 0; }
+.print-title { font-family: var(--serif); font-size: 20px; color: var(--ink-soft); margin-top: 6px; }
+.print-rule { width: 80px; height: 2px; background: var(--gold); margin: 22px auto; }
+.print-lead { font-size: 18px; margin: 0 0 20px; }
+.print-qr { width: 230px; height: 230px; margin: 0 auto; padding: 14px; border-radius: 16px; background: #fff; border: 1px solid var(--line); }
+.print-qr svg { width: 100%; height: 100%; display: block; }
+.print-steps { list-style: none; counter-reset: s; padding: 0; margin: 24px auto 0; max-width: 340px; text-align: start; display: grid; gap: 10px; font-size: 16px; }
+.print-steps li { counter-increment: s; display: flex; align-items: center; gap: 12px; }
+.print-steps li::before { content: counter(s); flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: var(--ink); color: var(--parchment); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; }
+.print-url { margin-top: 26px; font-size: 14px; color: var(--muted); }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  #splash, .print-bar { display: none !important; }
+  .print-page { background: #fff; padding: 0; min-height: 0; }
+  .print-sheet { border: 2px solid var(--sand); max-width: none; padding: 48px 40px; }
+  .print-name { font-size: 56px; }
+  .print-qr { width: 300px; height: 300px; }
+}

@@ -134,3 +134,33 @@ export function timeAgo(iso: string): string {
   if (abs < 86400) return rtf.format(Math.round(sec / 3600), 'hour');
   return rtf.format(Math.round(sec / 86400), 'day');
 }
+
+/** The "book completed" image of a campaign, as a file ready to share. */
+export async function loadDoneImage(slug: string): Promise<File | null> {
+  try {
+    const res = await fetch(`/c/${slug}/done-image`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    return new File([await res.blob()], 'tehillim-done.png', { type: 'image/png' });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shares the "book completed" image with a line of text and the campaign link.
+ * Where a phone can't share files, the image opens in a new tab to save or send from there.
+ */
+export async function shareDoneImage(slug: string, text: string, preloaded?: File | null) {
+  track({ event: 'share-done-image' });
+  const link = `${window.location.origin}/c/${slug}`;
+  const file = preloaded ?? (await loadDoneImage(slug));
+  if (file && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], text: `${text}\n${link}` });
+      return;
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return;
+    }
+  }
+  window.open(`/c/${slug}/done-image`, '_blank', 'noopener');
+}

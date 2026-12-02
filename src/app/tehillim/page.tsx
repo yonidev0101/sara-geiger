@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AppFrame } from '@/components/AppShell';
 import { SiteFooter } from '@/components/SiteFooter';
 import { ChevronIcon } from '@/components/Icons';
+import { LogoMark } from '@/components/Logo';
 import { hebNum } from '@/lib/hebrew';
 
 export const metadata: Metadata = { title: 'ספר תהילים', description: 'כל 150 פרקי תהילים לקריאה נוחה.' };
@@ -18,11 +19,11 @@ const BOOKS: [string, number, number][] = [
 export default function TehillimIndex() {
   return (
     <AppFrame title="ספר תהילים">
-      <Link href="/tehillim/letters" className="feature-card">
-        <span className="badge-num">קי״ט</span>
+      <Link href="/tehillim/letters?full=1" className="feature-card">
+        <span className="badge-num" aria-hidden="true"><LogoMark size={30} ink="var(--parchment)" /></span>
         <span className="grow">
-          <span style={{ display: 'block', fontWeight: 700 }}>פרק קי״ט לפי אותיות השם</span>
-          <span className="muted" style={{ fontSize: 13 }}>הפסוקים של אותיות השם ואותיות נשמה, כמנהג ביארצייט</span>
+          <span style={{ display: 'block', fontWeight: 700 }}>סדר אזכרה</span>
+          <span className="muted" style={{ fontSize: 13 }}>שבעת הפרקים הנהוגים, ופרק קי״ט לפי אותיות השם ונשמה</span>
         </span>
         <span className="chev" style={{ color: 'var(--line-strong)' }}><ChevronIcon /></span>
       </Link>

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppFrame } from '@/components/AppShell';
 import { BookIcon, CheckIcon, ChevronIcon } from '@/components/Icons';
 import { useDialog } from '@/components/Dialog';
+import { RemindToggle } from '@/components/RemindToggle';
 import { Toast, useToast } from '@/components/Sheet';
 import { api, getDeviceId, subscribeLive } from '@/components/client';
 import { segmentsOf } from '@/lib/divisions';
@@ -108,6 +109,7 @@ export function UnitView({ unit }: { unit: ReaderUnit }) {
         })}
       </div>
 
+      <RemindToggle slug={slug} open={canEdit && me?.status === 'taken'} />
       {canEdit && me?.status === 'taken' && (
         <button className="btn btn-ghost btn-block" style={{ marginTop: 16 }} onClick={release}>לשחרר בחזרה לרשימה</button>
       )}

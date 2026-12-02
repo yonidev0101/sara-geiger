@@ -84,8 +84,8 @@ function Brand({ size = 34 }: { size?: number }) {
   );
 }
 
-async function render(node: React.ReactElement) {
-  return new ImageResponse(node, { ...OG_SIZE, fonts: await fonts() });
+async function render(node: React.ReactElement, size: { width: number; height: number } = OG_SIZE) {
+  return new ImageResponse(node, { ...size, fonts: await fonts() });
 }
 
 // ---------------------------------------------------------------- images
@@ -175,5 +175,40 @@ export function ogChapter(chapterLabel: string, firstVerse: string) {
         {he(`לעילוי נשמת ${site.honoree} ז״ל`)}
       </div>
     </Frame>,
+  );
+}
+
+/** A square image to share when a book is completed: who it was for, and how many took part. */
+export const DONE_SIZE = { width: 1080, height: 1080 };
+
+export function ogDone(c: { dedicationLabel: string; dedicationName: string; title: string; participants: number; books: number; units: number; unitWord: string }) {
+  const nameLines = wrap(c.dedicationName, 14, 2);
+  const nameSize = nameLines.length > 1 ? 92 : c.dedicationName.length > 10 ? 104 : 124;
+  const facts = [
+    c.participants > 0 ? `${c.participants} משתתפים` : '',
+    `${c.units} ${c.unitWord}`,
+    c.books > 1 ? `הושלם ${c.books} פעמים` : '',
+  ].filter(Boolean).join(' · ');
+  return render(
+    <Frame>
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <Brand size={34} />
+      </div>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+        <Mark size={150} />
+        <div style={{ fontFamily: 'Sans', fontWeight: 600, fontSize: 38, color: C.goldText, marginTop: 26, letterSpacing: 1 }}>{he('סיימנו ספר תהילים שלם')}</div>
+        <div style={{ width: 110, height: 2, background: C.gold, margin: '26px 0 26px' }} />
+        <div style={{ fontFamily: 'Sans', fontWeight: 600, fontSize: 36, color: C.inkSoft }}>{he(c.dedicationLabel)}</div>
+        {nameLines.map((line, i) => (
+          <div key={i} style={{ fontFamily: 'Serif', fontWeight: 500, fontSize: nameSize, color: C.ink, lineHeight: 1.1 }}>{he(line)}</div>
+        ))}
+        <div style={{ fontFamily: 'Serif', fontSize: 36, color: C.inkSoft, marginTop: 18 }}>{he(wrap(c.title, 34, 1)[0])}</div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', fontFamily: 'Sans', fontWeight: 600, fontSize: 32, color: C.ink, background: C.sandSoft, borderRadius: 999, padding: '12px 34px' }}>{he(facts)}</div>
+        <div style={{ fontFamily: 'Sans', fontSize: 28, color: C.muted, marginTop: 6 }}>{he('תודה לכל מי שקרא')}</div>
+      </div>
+    </Frame>,
+    DONE_SIZE,
   );
 }

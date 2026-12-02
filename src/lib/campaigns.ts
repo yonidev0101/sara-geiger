@@ -92,7 +92,7 @@ function cleanText(value: unknown, max: number): string | null {
 
 export const MAX_DESCRIPTION = 600;
 
-function cleanDevice(value: unknown): string | null {
+export function cleanDevice(value: unknown): string | null {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value) ? value : null;
 }
 
@@ -520,7 +520,7 @@ export async function setPartProgress(
     progress.sort((a, b) => a - b);
 
     if (progress.length === parts) {
-      await client.query('update units set progress = $1 where id = $2', [progress, u.id]);
+      await client.query('update units set progress = $1, touched_at = now() where id = $2', [progress, u.id]);
       if (u.status === 'taken') return { ...(await finishUnits(client, c, [u.id], dev)), unitRead: true, progress };
       return { completed: false, round: c.round, unitRead: true, progress };
     }
@@ -532,7 +532,7 @@ export async function setPartProgress(
         [c.id, u.idx, c.round],
       );
     } else {
-      await client.query('update units set progress = $1 where id = $2', [progress, u.id]);
+      await client.query('update units set progress = $1, touched_at = now() where id = $2', [progress, u.id]);
     }
     return { completed: false, round: c.round, unitRead: false, progress };
   });

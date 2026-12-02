@@ -19,3 +19,6 @@ export function sectionRef(letter: string): string {
   const i = ALEPH_BET.indexOf(letter);
   return `Psalms.119.${i * 8 + 1}-${i * 8 + 8}`;
 }
+
+/** The chapters commonly said at a memorial (azkara), before Psalm 119 by the letters of the name. */
+export const AZKARA_CHAPTERS = [33, 16, 17, 72, 91, 104, 130];
