@@ -14,12 +14,15 @@ import { api, ApiError, getDeviceId, loadDoneImage, remember, shareDoneImage, sh
 import { hebNum, hebrewDate } from '@/lib/hebrew';
 import { dedicationLine, dedicationParts } from '@/lib/dedication';
 import { firstName } from '@/lib/letters';
+import { monthDayOf, weekDayOf } from '@/lib/divisions';
 import { freeListMessage } from '@/lib/share';
 import { site } from '@/lib/site';
 import { DEDICATION_LABELS, type CampaignState, type DedicationKind, type PublicUnit } from '@/lib/types';
 import { bookHref, groupMine, partsDone, unitHref } from '@/lib/units';
 
 type Filter = 'all' | 'free';
+/** How the chapters board is arranged: by the five books, the days of the month or the days of the week. */
+type Arrange = 'books' | 'month' | 'week';
 
 export function CampaignView({ slug, initial }: { slug: string; initial: CampaignState }) {
   const router = useRouter();
@@ -27,6 +30,7 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
   const [selected, setSelected] = useState<number[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
   const [copy, setCopy] = useState(1);
+  const [arrange, setArrange] = useState<Arrange>('books');
   const [sheet, setSheet] = useState<null | 'take' | 'auto' | 'info' | 'share'>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -67,6 +71,8 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
 
   useEffect(() => {
     setIsAdmin(!!remember(`admin.${slug}`));
+    const saved = remember('arrange');
+    if (saved === 'month' || saved === 'week') setArrange(saved);
     void refresh();
     return subscribeLive(slug, (evt) => {
       if (evt.type === 'completed') setCelebrate(true);
@@ -86,11 +92,17 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
     const visible = units.filter((u) => (copies === 1 || u.copy === copy) && (filter === 'all' || u.status === 'free'));
     const map = new Map<string, PublicUnit[]>();
     for (const u of visible) {
-      if (!map.has(u.group)) map.set(u.group, []);
-      map.get(u.group)!.push(u);
+      const key = !isChapters || arrange === 'books' ? u.group : arrange === 'month' ? monthDayOf(u.ref) : weekDayOf(u.ref);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(u);
     }
     return [...map.entries()];
-  }, [units, filter, copies, copy]);
+  }, [units, filter, copies, copy, isChapters, arrange]);
+
+  function arrangeBy(next: Arrange) {
+    setArrange(next);
+    remember('arrange', next);
+  }
 
   /** Selects every free chapter of a book in one tap (or clears them if they are all selected). */
   function toggleGroup(list: PublicUnit[]) {
@@ -214,6 +226,13 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
         <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>הכל</button>
         <button aria-pressed={filter === 'free'} onClick={() => setFilter('free')}>פנויים ({counts.free})</button>
       </div>
+      {isChapters && (
+        <div className="seg" role="group" aria-label="סידור הפרקים לפי" style={{ marginTop: 8 }}>
+          <button aria-pressed={arrange === 'books'} onClick={() => arrangeBy('books')}>ספרים</button>
+          <button aria-pressed={arrange === 'month'} onClick={() => arrangeBy('month')}>ימי החודש</button>
+          <button aria-pressed={arrange === 'week'} onClick={() => arrangeBy('week')}>ימי השבוע</button>
+        </div>
+      )}
 
       {groups.length === 0 ? (
         <div className="empty" style={{ marginTop: 16 }}>אין {many} פנויים כרגע.</div>
@@ -224,12 +243,12 @@ export function CampaignView({ slug, initial }: { slug: string; initial: Campaig
             <div key={group}>
               <div className="group-title">
                 <span>{group}</span>
-                {plain.length > 0 && <span className="range">{plain[0].label}–{plain[plain.length - 1].label}</span>}
+                {plain.length > 0 && <span className="range">{plain.length === 1 ? plain[0].label : `${plain[0].label}–${plain[plain.length - 1].label}`}</span>}
                 <span className="line" />
                 {active && list.some((u) => u.status === 'free') && (
                   <button className="group-pick" onClick={() => toggleGroup(list)}
                     aria-pressed={list.filter((u) => u.status === 'free').every((u) => selected.includes(u.id))}>
-                    {list.filter((u) => u.status === 'free').every((u) => selected.includes(u.id)) ? 'ביטול' : 'בחירת הספר'}
+                    {list.filter((u) => u.status === 'free').every((u) => selected.includes(u.id)) ? 'ביטול' : arrange === 'books' ? 'בחירת הספר' : 'בחירת היום'}
                   </button>
                 )}
               </div>
