@@ -63,6 +63,20 @@ function bookOf(ch: number): string {
   return BOOKS.find(([, a, b]) => ch >= a && ch <= b)![0];
 }
 
+/**
+ * The day of the monthly division a chapter unit belongs to ("יום א׳"), so the chapters
+ * board can be arranged by days instead of books. Chapter 119 spans days 25–26: its
+ * letter parts fall on one day each by their verses, and the whole chapter on both.
+ */
+export function monthDayOf(ref: string): string {
+  const verses = ref.match(/^Psalms\.119\.(\d+)-\d+$/);
+  if (verses) return `יום ${hebNum(Number(verses[1]) <= 96 ? 25 : 26)}`;
+  const ch = Number(ref.match(/^Psalms\.(\d+)/)?.[1]);
+  if (ch === 119) return `ימים ${hebNum(25)}–${hebNum(26)}`;
+  const i = MONTH.findIndex((r) => Array.isArray(r) && ch >= r[0] && ch <= r[1]);
+  return `יום ${hebNum(i + 1)}`;
+}
+
 export function buildUnits(kind: Kind, split119: boolean): UnitDef[] {
   switch (kind) {
     case 'chapters': {

@@ -76,3 +76,17 @@ test('psalm 119 sections follow the letters of a name', async () => {
   assert.equal(sectionRef('ש'), 'Psalms.119.161-168');
   assert.equal(sectionRef('ת'), 'Psalms.119.169-176');
 });
+
+test('chapters arranged by days of the month', async () => {
+  const { monthDayOf } = await import('../src/lib/divisions.ts');
+  assert.equal(monthDayOf('Psalms.1'), 'יום א׳');
+  assert.equal(monthDayOf('Psalms.9'), 'יום א׳');
+  assert.equal(monthDayOf('Psalms.10'), 'יום ב׳');
+  assert.equal(monthDayOf('Psalms.118'), 'יום כ״ד');
+  assert.equal(monthDayOf('Psalms.119'), 'ימים כ״ה–כ״ו');
+  assert.equal(monthDayOf('Psalms.119.89-96'), 'יום כ״ה');
+  assert.equal(monthDayOf('Psalms.119.97-104'), 'יום כ״ו');
+  assert.equal(monthDayOf('Psalms.150'), 'יום ל׳');
+  const days = new Set(buildUnits('chapters', true).map((u) => monthDayOf(u.ref)));
+  assert.equal(days.size, 30);
+});
