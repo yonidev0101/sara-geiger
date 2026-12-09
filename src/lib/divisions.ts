@@ -77,6 +77,12 @@ export function monthDayOf(ref: string): string {
   return `יום ${hebNum(i + 1)}`;
 }
 
+/** The day of the weekly division a chapter unit belongs to ("יום ראשון"… "שבת קודש"). */
+export function weekDayOf(ref: string): string {
+  const ch = Number(ref.match(/^Psalms\.(\d+)/)?.[1]);
+  return WEEK.find(([, a, b]) => ch >= a && ch <= b)![0];
+}
+
 export function buildUnits(kind: Kind, split119: boolean): UnitDef[] {
   switch (kind) {
     case 'chapters': {

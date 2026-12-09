@@ -90,3 +90,14 @@ test('chapters arranged by days of the month', async () => {
   const days = new Set(buildUnits('chapters', true).map((u) => monthDayOf(u.ref)));
   assert.equal(days.size, 30);
 });
+
+test('chapters arranged by days of the week', async () => {
+  const { weekDayOf } = await import('../src/lib/divisions.ts');
+  assert.equal(weekDayOf('Psalms.1'), 'יום ראשון');
+  assert.equal(weekDayOf('Psalms.30'), 'יום שני');
+  assert.equal(weekDayOf('Psalms.119'), 'יום שישי');
+  assert.equal(weekDayOf('Psalms.119.169-176'), 'יום שישי');
+  assert.equal(weekDayOf('Psalms.150'), 'שבת קודש');
+  const days = new Set(buildUnits('chapters', true).map((u) => weekDayOf(u.ref)));
+  assert.equal(days.size, 7);
+});
